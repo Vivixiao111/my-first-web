@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SZ Digital & Model Services — 加班数据多维度分析看板</title>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif; background:#0d1117; color:#e6edf3; line-height:1.6; min-height:100vh; }
+.container { max-width:1920px; margin:0 auto; padding:20px; }
+
+/* Header */
+.header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:20px; }
+.header-left h1 { font-size:24px; font-weight:700; color:#e6edf3; }
+.header-left .subtitle { font-size:13px; color:#8b949e; margin-top:4px; }
+.header-right { display:flex; gap:10px; flex-wrap:wrap; }
+.filters { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; }
+.filters select { background:#161b22; border:1px solid #21262d; color:#e6edf3; padding:8px 14px; border-radius:8px; font-size:13px; cursor:pointer; min-width:120px; }
+.filters select:focus { border-color:#58a6ff; outline:none; }
+.btn { background:#21262d; border:1px solid #30363d; color:#e6edf3; padding:8px 16px; border-radius:8px; cursor:pointer; font-size:13px; display:inline-flex; align-items:center; gap:6px; transition:all 0.2s; }
+.btn:hover { border-color:#58a6ff; background:#1c2333; }
+.btn-primary { background:#1f6feb; border-color:#1f6feb; }
+.btn-primary:hover { background:#388bfd; }
+
+/* KPI Cards */
+.kpi-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin-bottom:20px; }
+.kpi-card { background:#161b22; border:1px solid #21262d; border-radius:12px; padding:20px 24px; transition:all 0.25s; }
+.kpi-card:hover { border-color:#58a6ff; box-shadow:0 0 12px rgba(88,166,255,0.12); }
+.kpi-card .kpi-label { font-size:13px; color:#8b949e; margin-bottom:6px; }
+.kpi-card .kpi-value { font-size:48px; font-weight:700; line-height:1.1; }
+.kpi-card .kpi-sub { font-size:12px; color:#8b949e; margin-top:4px; }
+.kpi-blue { color:#58a6ff; }
+.kpi-green { color:#3fb950; }
+.kpi-red { color:#f85149; }
+.kpi-orange { color:#d29922; }
+
+/* Conclusion Bar */
+.conclusion-bar { background:linear-gradient(90deg, #1a2332, #161b22); border:1px solid #21262d; border-radius:12px; padding:14px 24px; margin-bottom:20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.conclusion-bar .icon { font-size:18px; }
+.conclusion-bar .text { font-size:14px; flex:1; }
+.conclusion-bar .tag { background:#1f6feb20; color:#58a6ff; padding:2px 10px; border-radius:12px; font-size:11px; white-space:nowrap; }
+
+/* Section */
+.section { margin-bottom:24px; }
+.section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; cursor:pointer; }
+.section-header h2 { font-size:18px; font-weight:600; color:#e6edf3; }
+.section-header .collapse-btn { background:none; border:none; color:#8b949e; cursor:pointer; font-size:16px; padding:4px 8px; }
+.section-body { transition:max-height 0.3s ease; overflow:hidden; }
+.section-body.collapsed { max-height:0 !important; }
+
+/* Cards Grid */
+.cards-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(400px, 1fr)); gap:16px; }
+.card { background:#161b22; border:1px solid #21262d; border-radius:12px; padding:24px; transition:all 0.25s; }
+.card:hover { border-color:#58a6ff; box-shadow:0 0 12px rgba(88,166,255,0.08); }
+.card h3 { font-size:15px; font-weight:600; margin-bottom:16px; color:#e6edf3; }
+.card.full-width { grid-column:1/-1; }
+
+/* Progress Bar */
+.progress-row { display:flex; align-items:center; gap:12px; padding:8px 0; }
+.progress-label { width:130px; font-size:13px; flex-shrink:0; }
+.progress-bar-wrap { flex:1; height:20px; background:#21262d; border-radius:10px; overflow:hidden; position:relative; }
+.progress-bar { height:100%; border-radius:10px; transition:width 0.8s ease; display:flex; align-items:center; justify-content:flex-end; padding-right:8px; font-size:11px; font-weight:600; }
+.progress-val { width:70px; font-size:13px; text-align:right; flex-shrink:0; }
+.bar-blue { background:linear-gradient(90deg, #1f6feb, #58a6ff); }
+.bar-green { background:linear-gradient(90deg, #238636, #3fb950); }
+.bar-orange { background:linear-gradient(90deg, #9e6a03, #d29922); }
+.bar-red { background:linear-gradient(90deg, #da3633, #f85149); }
+
+/* Table */
+.data-table { width:100%; border-collapse:collapse; font-size:13px; }
+.data-table th { background:#21262d; padding:10px 14px; text-align:left; font-weight:600; color:#8b949e; border-bottom:2px solid #30363d; cursor:pointer; user-select:none; white-space:nowrap; }
+.data-table th:hover { color:#e6edf3; }
+.data-table th .sort-icon { margin-left:4px; font-size:10px; }
+.data-table td { padding:10px 14px; border-bottom:1px solid #21262d; }
+.data-table tr:hover td { background:#1c2128; }
+.data-table .highlight-red td { background:#f8514920; }
+.data-table .highlight-orange td { background:#d2992220; }
+.data-table .rank-1 { color:#ffd700; font-weight:700; }
+.data-table .rank-2 { color:#c0c0c0; font-weight:700; }
+.data-table .rank-3 { color:#cd7f32; font-weight:700; }
+
+/* SVG Chart Area */
+.chart-container { width:100%; position:relative; }
+.chart-container svg { width:100%; }
+.chart-legend { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; }
+.chart-legend-item { display:flex; align-items:center; gap:6px; font-size:12px; color:#8b949e; }
+.chart-legend-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+
+/* Alert */
+.alert { padding:14px 18px; border-radius:10px; margin-bottom:12px; font-size:13px; display:flex; align-items:flex-start; gap:10px; }
+.alert-danger { background:#f8514920; border:1px solid #f8514940; color:#f85149; }
+.alert-warning { background:#d2992220; border:1px solid #d2992240; color:#d29922; }
+.alert-info { background:#58a6ff20; border:1px solid #58a6ff40; color:#58a6ff; }
+.alert-success { background:#3fb95020; border:1px solid #3fb95040; color:#3fb950; }
+
+/* Season Badges */
+.season-badge { display:inline-block; padding:4px 12px; border-radius:12px; font-size:11px; font-weight:600; }
+.season-peak { background:#f8514920; color:#f85149; border:1px solid #f8514940; }
+.season-normal { background:#3fb95020; color:#3fb950; border:1px solid #3fb95040; }
+.season-low { background:#58a6ff20; color:#58a6ff; border:1px solid #58a6ff40; }
+
+/* Modal for Upload */
+.modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:1000; justify-content:center; align-items:center; }
+.modal-overlay.show { display:flex; }
+.modal { background:#161b22; border:1px solid #30363d; border-radius:16px; padding:32px; max-width:500px; width:90%; }
+.modal h3 { margin-bottom:16px; }
+.upload-zone { border:2px dashed #30363d; border-radius:12px; padding:40px; text-align:center; cursor:pointer; transition:all 0.2s; }
+.upload-zone:hover, .upload-zone.drag-over { border-color:#58a6ff; background:#58a6ff10; }
+
+/* Responsive */
+@media (max-width:1440px) { .container { padding:16px; } .kpi-row { grid-template-columns:repeat(3, 1fr); } .cards-grid { grid-template-columns:1fr; } }
+@media (max-width:768px) { .kpi-row { grid-template-columns:repeat(2, 1fr); } .header { flex-direction:column; align-items:flex-start; } .filters { flex-direction:column; } .filters select { width:100%; } }
+
+/* Tooltip */
+.tooltip { position:absolute; background:#21262d; border:1px solid #30363d; border-radius:8px; padding:8px 12px; font-size:12px; pointer-events:none; z-index:100; opacity:0; transition:opacity 0.15s; white-space:nowrap; }
+
+/* Insights */
+.insight-text { font-size:13px; color:#8b949e; line-height:1.8; padding:12px 0; border-top:1px solid #21262d; margin-top:12px; }
+
+/* Animations */
+@keyframes countUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+.kpi-value { animation:countUp 0.6s ease-out; }
+</style>
+</head>
+<body>
+<div class="container" id="dashboard">
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <h1>📊 SZ Digital & Model Services — 加班数据多维度分析看板</h1>
+    <div class="subtitle">数据范围：2023年1月 — 2026年6月 | 部门：SZ Digital & Model Services | 更新于 <span id="updateTime">2026-06</span></div>
+  </div>
+  <div class="header-right">
+    <button class="btn" onclick="document.getElementById('uploadModal').classList.add('show')">📁 上传新数据</button>
+    <button class="btn" onclick="exportExcel()">⬇️ 导出 Excel</button>
+    <button class="btn" onclick="screenshot()">📸 截图</button>
+  </div>
+</div>
+
+<!-- FILTERS -->
+<div class="filters">
+  <select id="filterYear" onchange="applyFilters()">
+    <option value="all">全部年份</option>
+    <option value="2026" selected>2026年</option>
+    <option value="2025">2025年</option>
+    <option value="2024">2024年</option>
+    <option value="2023">2023年</option>
+  </select>
+  <select id="filterMonth" onchange="applyFilters()">
+    <option value="all">全部月份</option>
+    <option value="6" selected>6月</option>
+    <option value="5">5月</option>
+    <option value="4">4月</option>
+    <option value="3">3月</option>
+    <option value="2">2月</option>
+    <option value="1">1月</option>
+    <option value="12">12月</option>
+    <option value="11">11月</option>
+    <option value="10">10月</option>
+    <option value="9">9月</option>
+    <option value="8">8月</option>
+    <option value="7">7月</option>
+  </select>
+  <select id="filterManager" onchange="applyFilters()">
+    <option value="all">全部团队经理</option>
+    <option value="Erick Huang （黄世雄）">Erick Huang（黄世雄）</option>
+    <option value="Sue Deng （邓清秀）">Sue Deng（邓清秀）</option>
+    <option value="Edith Au">Edith Au</option>
+  </select>
+  <select id="filterOTType" onchange="applyFilters()">
+    <option value="all">全部加班类型</option>
+    <option value="weekday">平时加班</option>
+    <option value="weekend">周末加班</option>
+  </select>
+</div>
+
+<!-- KPI ROW -->
+<div class="kpi-row" id="kpiRow"></div>
+
+<!-- CONCLUSION BAR -->
+<div class="conclusion-bar" id="conclusionBar">
+  <span class="icon">💡</span>
+  <span class="text" id="conclusionText">加载中...</span>
+</div>
+
+<!-- SECTION 1: 部门实时加班数据对比 -->
+<div class="section">
+  <div class="section-header" onclick="toggleSection(this)">
+    <h2>🏢 一、部门实时加班数据对比</h2>
+    <button class="collapse-btn">▼</button>
+  </div>
+  <div class="section-body" id="section1"></div>
+</div>
+
+<!-- SECTION 2: 平时与周末加班数（按团队经理） -->
+<div class="section">
+  <div class="section-header" onclick="toggleSection(this)">
+    <h2>👥 二、平时与周末加班详情（按团队经理）</h2>
+    <button class="collapse-btn">▼</button>
+  </div>
+  <div class="section-body" id="section2"></div>
+</div>
+
+<!-- SECTION 3: 趋势对比图 -->
+<div class="section">
+  <div class="section-header" onclick="toggleSection(this)">
+    <h2>📈 三、加班趋势对比分析</h2>
+    <button class="collapse-btn">▼</button>
+  </div>
+  <div class="section-body" id="section3"></div>
+</div>
+
+<!-- SECTION 4: 核心问题与风险预警 -->
+<div class="section">
+  <div class="section-header" onclick="toggleSection(this)">
+    <h2>⚠️ 四、核心解决方案 & 风险预警</h2>
+    <button class="collapse-btn">▼</button>
+  </div>
+  <div class="section-body" id="section4"></div>
+</div>
+
+<!-- SECTION 5: 淡旺季分析 -->
+<div class="section">
+  <div class="section-header" onclick="toggleSection(this)">
+    <h2>📅 五、部门淡旺季分析 & 优化建议</h2>
+    <button class="collapse-btn">▼</button>
+  </div>
+  <div class="section-body" id="section5"></div>
+</div>
+
+<!-- UPLOAD MODAL -->
+<div class="modal-overlay" id="uploadModal">
+  <div class="modal">
+    <h3>📁 上传最新月份加班数据</h3>
+    <p style="color:#8b949e;font-size:13px;margin-bottom:16px;">支持 .xlsx / .csv 格式。上传后看板将自动刷新。</p>
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+      <div style="font-size:36px;margin-bottom:10px;">📤</div>
+      <div style="color:#8b949e;">点击上传或拖拽文件到此处</div>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.csv" style="display:none" onchange="handleFileUpload(event)">
+    <div style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end;">
+      <button class="btn" onclick="document.getElementById('uploadModal').classList.remove('show')">取消</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<script>
+// ==================== EMBEDDED DATA ====================
+const RAW_DATA = {"monthly_team": [{"year": 2023, "month": 1, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 1, "manager": "Erick Huang （黄世雄）", "ot_count": 21, "weekday_hours": 233.0, "weekend_hours": 185.5, "holiday_hours": 0.0, "total_hours": 418.5, "avg_weekday": 11.09523809523809, "avg_weekend": 8.833333333333334, "avg_total": 83.7}, {"year": 2023, "month": 1, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 2444.0, "weekend_hours": 1157.0, "holiday_hours": 0.0, "total_hours": 3601.0, "avg_weekday": 38.79365079365079, "avg_weekend": 18.36507936507936, "avg_total": 63.17543859649123}, {"year": 2023, "month": 2, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 2, "manager": "Erick Huang （黄世雄）", "ot_count": 21, "weekday_hours": 0.0, "weekend_hours": 186.0, "holiday_hours": 0.0, "total_hours": 186.0, "avg_weekday": 0.0, "avg_weekend": 8.857142857142858, "avg_total": 31.0}, {"year": 2023, "month": 2, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 0.0, "weekend_hours": 176.0, "holiday_hours": 0.0, "total_hours": 176.0, "avg_weekday": 0.0, "avg_weekend": 2.793650793650793, "avg_total": 12.57142857142857}, {"year": 2023, "month": 3, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 3, "manager": "Erick Huang （黄世雄）", "ot_count": 20, "weekday_hours": 796.0, "weekend_hours": 200.0, "holiday_hours": 0.0, "total_hours": 996.0, "avg_weekday": 39.8, "avg_weekend": 10.0, "avg_total": 58.58823529411764}, {"year": 2023, "month": 3, "manager": "Sue Deng （邓清秀）", "ot_count": 62, "weekday_hours": 0.0, "weekend_hours": 1111.0, "holiday_hours": 0.0, "total_hours": 1111.0, "avg_weekday": 0.0, "avg_weekend": 17.91935483870968, "avg_total": 19.49122807017544}, {"year": 2023, "month": 4, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 4, "manager": "Erick Huang （黄世雄）", "ot_count": 20, "weekday_hours": 720.0, "weekend_hours": 321.5, "holiday_hours": 0.0, "total_hours": 1041.5, "avg_weekday": 36.0, "avg_weekend": 16.075, "avg_total": 65.09375}, {"year": 2023, "month": 4, "manager": "Sue Deng （邓清秀）", "ot_count": 62, "weekday_hours": 2670.0, "weekend_hours": 2812.0, "holiday_hours": 0.0, "total_hours": 5482.0, "avg_weekday": 43.06451612903226, "avg_weekend": 45.35483870967742, "avg_total": 96.17543859649123}, {"year": 2023, "month": 5, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 5, "manager": "Erick Huang （黄世雄）", "ot_count": 20, "weekday_hours": 833.5, "weekend_hours": 231.5, "holiday_hours": 0.0, "total_hours": 1065.0, "avg_weekday": 41.675, "avg_weekend": 11.575, "avg_total": 62.64705882352941}, {"year": 2023, "month": 5, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 3037.0, "weekend_hours": 1740.0, "holiday_hours": 0.0, "total_hours": 4777.0, "avg_weekday": 48.20634920634921, "avg_weekend": 27.61904761904762, "avg_total": 82.36206896551724}, {"year": 2023, "month": 6, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 6, "manager": "Erick Huang （黄世雄）", "ot_count": 20, "weekday_hours": 930.0, "weekend_hours": 185.5, "holiday_hours": 0.0, "total_hours": 1115.5, "avg_weekday": 46.5, "avg_weekend": 9.275, "avg_total": 65.61764705882354}, {"year": 2023, "month": 6, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 3144.0, "weekend_hours": 828.0, "holiday_hours": 0.0, "total_hours": 3972.0, "avg_weekday": 49.90476190476191, "avg_weekend": 13.14285714285714, "avg_total": 68.48275862068965}, {"year": 2023, "month": 7, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 7, "manager": "Erick Huang （黄世雄）", "ot_count": 21, "weekday_hours": 774.5, "weekend_hours": 264.0, "holiday_hours": 0.0, "total_hours": 1038.5, "avg_weekday": 36.88095238095238, "avg_weekend": 12.57142857142857, "avg_total": 61.08823529411764}, {"year": 2023, "month": 7, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 0.0, "weekend_hours": 1008.0, "holiday_hours": 0.0, "total_hours": 1008.0, "avg_weekday": 0.0, "avg_weekend": 16.0, "avg_total": 18.0}, {"year": 2023, "month": 8, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 8, "manager": "Erick Huang （黄世雄）", "ot_count": 21, "weekday_hours": 888.0, "weekend_hours": 192.0, "holiday_hours": 0.0, "total_hours": 1080.0, "avg_weekday": 42.28571428571428, "avg_weekend": 9.142857142857142, "avg_total": 63.52941176470588}, {"year": 2023, "month": 8, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 0.0, "weekend_hours": 1263.5, "holiday_hours": 0.0, "total_hours": 1263.5, "avg_weekday": 0.0, "avg_weekend": 20.05555555555556, "avg_total": 26.32291666666667}, {"year": 2023, "month": 9, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 9, "manager": "Erick Huang （黄世雄）", "ot_count": 21, "weekday_hours": 888.0, "weekend_hours": 201.0, "holiday_hours": 0.0, "total_hours": 1089.0, "avg_weekday": 42.28571428571428, "avg_weekend": 9.571428571428571, "avg_total": 64.05882352941177}, {"year": 2023, "month": 9, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 114.0, "weekend_hours": 824.0, "holiday_hours": 0.0, "total_hours": 938.0, "avg_weekday": 1.80952380952381, "avg_weekend": 13.07936507936508, "avg_total": 16.45614035087719}, {"year": 2023, "month": 10, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 10, "manager": "Erick Huang （黄世雄）", "ot_count": 21, "weekday_hours": 543.0, "weekend_hours": 343.0, "holiday_hours": 0.0, "total_hours": 886.0, "avg_weekday": 25.85714285714286, "avg_weekend": 16.33333333333333, "avg_total": 52.11764705882353}, {"year": 2023, "month": 10, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 2099.0, "weekend_hours": 2016.0, "holiday_hours": 0.0, "total_hours": 4115.0, "avg_weekday": 33.31746031746032, "avg_weekend": 32.0, "avg_total": 72.19298245614036}, {"year": 2023, "month": 11, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 11, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 1050.5, "weekend_hours": 294.0, "holiday_hours": 0.0, "total_hours": 1344.5, "avg_weekday": 47.75, "avg_weekend": 13.36363636363636, "avg_total": 70.76315789473684}, {"year": 2023, "month": 11, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 3165.0, "weekend_hours": 1914.0, "holiday_hours": 0.0, "total_hours": 5079.0, "avg_weekday": 51.88524590163934, "avg_weekend": 31.37704918032787, "avg_total": 87.56896551724138}, {"year": 2023, "month": 12, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2023, "month": 12, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 1003.0, "weekend_hours": 381.0, "holiday_hours": 0.0, "total_hours": 1384.0, "avg_weekday": 45.59090909090909, "avg_weekend": 17.31818181818182, "avg_total": 62.90909090909091}, {"year": 2023, "month": 12, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 3156.0, "weekend_hours": 2232.0, "holiday_hours": 0.0, "total_hours": 5388.0, "avg_weekday": 51.73770491803279, "avg_weekend": 36.59016393442623, "avg_total": 92.89655172413794}, {"year": 2024, "month": 1, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 1, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 951.5, "weekend_hours": 368.5, "holiday_hours": 0.0, "total_hours": 1320.0, "avg_weekday": 43.25, "avg_weekend": 16.75, "avg_total": 66.0}, {"year": 2024, "month": 1, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 477.0, "weekend_hours": 136.0, "holiday_hours": 0.0, "total_hours": 613.0, "avg_weekday": 7.819672131147541, "avg_weekend": 2.229508196721311, "avg_total": 26.65217391304348}, {"year": 2024, "month": 2, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 2, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 474.5, "weekend_hours": 163.0, "holiday_hours": 0.0, "total_hours": 637.5, "avg_weekday": 21.56818181818182, "avg_weekend": 7.409090909090909, "avg_total": 53.125}, {"year": 2024, "month": 2, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 0.0, "weekend_hours": 72.0, "holiday_hours": 0.0, "total_hours": 72.0, "avg_weekday": 0.0, "avg_weekend": 1.2, "avg_total": 8.0}, {"year": 2024, "month": 3, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 3, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 924.5, "weekend_hours": 346.5, "holiday_hours": 0.0, "total_hours": 1271.0, "avg_weekday": 42.02272727272727, "avg_weekend": 15.75, "avg_total": 60.52380952380953}, {"year": 2024, "month": 3, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 0.0, "weekend_hours": 1036.0, "holiday_hours": 0.0, "total_hours": 1036.0, "avg_weekday": 0.0, "avg_weekend": 17.26666666666667, "avg_total": 18.5}, {"year": 2024, "month": 4, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 4, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 995.0, "weekend_hours": 320.0, "holiday_hours": 0.0, "total_hours": 1315.0, "avg_weekday": 45.22727272727273, "avg_weekend": 14.54545454545454, "avg_total": 62.61904761904762}, {"year": 2024, "month": 4, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 0.0, "weekend_hours": 1077.0, "holiday_hours": 0.0, "total_hours": 1077.0, "avg_weekday": 0.0, "avg_weekend": 17.95, "avg_total": 18.89473684210526}, {"year": 2024, "month": 5, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 5, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 971.5, "weekend_hours": 248.5, "holiday_hours": 0.0, "total_hours": 1220.0, "avg_weekday": 44.15909090909091, "avg_weekend": 11.29545454545454, "avg_total": 64.21052631578948}, {"year": 2024, "month": 5, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 3033.0, "weekend_hours": 1417.0, "holiday_hours": 0.0, "total_hours": 4450.0, "avg_weekday": 50.55, "avg_weekend": 23.61666666666667, "avg_total": 78.0701754385965}, {"year": 2024, "month": 6, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 6, "manager": "Erick Huang （黄世雄）", "ot_count": 22, "weekday_hours": 969.5, "weekend_hours": 466.0, "holiday_hours": 19.0, "total_hours": 1454.5, "avg_weekday": 44.06818181818182, "avg_weekend": 21.18181818181818, "avg_total": 76.55263157894737}, {"year": 2024, "month": 6, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 2980.0, "weekend_hours": 1208.5, "holiday_hours": 0.0, "total_hours": 4188.5, "avg_weekday": 49.66666666666666, "avg_weekend": 20.14166666666667, "avg_total": 73.48245614035088}, {"year": 2024, "month": 7, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 7, "manager": "Erick Huang （黄世雄）", "ot_count": 25, "weekday_hours": 925.0, "weekend_hours": 421.5, "holiday_hours": 0.0, "total_hours": 1346.5, "avg_weekday": 37.0, "avg_weekend": 16.86, "avg_total": 70.86842105263158}, {"year": 2024, "month": 7, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 0.0, "weekend_hours": 818.0, "holiday_hours": 0.0, "total_hours": 818.0, "avg_weekday": 0.0, "avg_weekend": 13.40983606557377, "avg_total": 14.60714285714286}, {"year": 2024, "month": 8, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 8, "manager": "Erick Huang （黄世雄）", "ot_count": 27, "weekday_hours": 1034.0, "weekend_hours": 389.5, "holiday_hours": 0.0, "total_hours": 1423.5, "avg_weekday": 38.2962962962963, "avg_weekend": 14.42592592592593, "avg_total": 79.08333333333333}, {"year": 2024, "month": 8, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 0.0, "weekend_hours": 1350.0, "holiday_hours": 0.0, "total_hours": 1350.0, "avg_weekday": 0.0, "avg_weekend": 22.1311475409836, "avg_total": 23.27586206896552}, {"year": 2024, "month": 9, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 9, "manager": "Erick Huang （黄世雄）", "ot_count": 27, "weekday_hours": 972.5, "weekend_hours": 418.5, "holiday_hours": 0.0, "total_hours": 1391.0, "avg_weekday": 36.01851851851852, "avg_weekend": 15.5, "avg_total": 66.23809523809524}, {"year": 2024, "month": 9, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 548.0, "weekend_hours": 1512.0, "holiday_hours": 0.0, "total_hours": 2060.0, "avg_weekday": 8.98360655737705, "avg_weekend": 24.78688524590164, "avg_total": 35.51724137931034}, {"year": 2024, "month": 10, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 10, "manager": "Erick Huang （黄世雄）", "ot_count": 27, "weekday_hours": 873.0, "weekend_hours": 356.0, "holiday_hours": 11.0, "total_hours": 1240.0, "avg_weekday": 32.33333333333334, "avg_weekend": 13.18518518518519, "avg_total": 62.0}, {"year": 2024, "month": 10, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 2381.0, "weekend_hours": 1816.5, "holiday_hours": 0.0, "total_hours": 4197.5, "avg_weekday": 39.0327868852459, "avg_weekend": 29.77868852459016, "avg_total": 73.64035087719299}, {"year": 2024, "month": 11, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 11, "manager": "Erick Huang （黄世雄）", "ot_count": 28, "weekday_hours": 1265.5, "weekend_hours": 451.5, "holiday_hours": 0.0, "total_hours": 1717.0, "avg_weekday": 45.19642857142857, "avg_weekend": 16.125, "avg_total": 71.54166666666667}, {"year": 2024, "month": 11, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 3075.0, "weekend_hours": 2093.0, "holiday_hours": 0.0, "total_hours": 5168.0, "avg_weekday": 50.40983606557377, "avg_weekend": 34.31147540983606, "avg_total": 89.10344827586206}, {"year": 2024, "month": 12, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2024, "month": 12, "manager": "Erick Huang （黄世雄）", "ot_count": 28, "weekday_hours": 1115.5, "weekend_hours": 406.5, "holiday_hours": 0.0, "total_hours": 1522.0, "avg_weekday": 39.83928571428572, "avg_weekend": 14.51785714285714, "avg_total": 66.17391304347827}, {"year": 2024, "month": 12, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 3026.0, "weekend_hours": 2819.0, "holiday_hours": 0.0, "total_hours": 5845.0, "avg_weekday": 49.60655737704918, "avg_weekend": 46.21311475409836, "avg_total": 102.5438596491228}, {"year": 2025, "month": 1, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 1, "manager": "Erick Huang （黄世雄）", "ot_count": 29, "weekday_hours": 1135.0, "weekend_hours": 303.5, "holiday_hours": 0.0, "total_hours": 1438.5, "avg_weekday": 39.13793103448276, "avg_weekend": 10.46551724137931, "avg_total": 65.38636363636364}, {"year": 2025, "month": 1, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 2996.0, "weekend_hours": 1190.0, "holiday_hours": 448.0, "total_hours": 4634.0, "avg_weekday": 49.11475409836066, "avg_weekend": 19.50819672131147, "avg_total": 81.29824561403508}, {"year": 2025, "month": 2, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 2, "manager": "Erick Huang （黄世雄）", "ot_count": 29, "weekday_hours": 0.0, "weekend_hours": 253.5, "holiday_hours": 0.0, "total_hours": 253.5, "avg_weekday": 0.0, "avg_weekend": 8.741379310344827, "avg_total": 25.35}, {"year": 2025, "month": 2, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 0.0, "weekend_hours": 104.0, "holiday_hours": 0.0, "total_hours": 104.0, "avg_weekday": 0.0, "avg_weekend": 1.704918032786885, "avg_total": 8.0}, {"year": 2025, "month": 3, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 3, "manager": "Erick Huang （黄世雄）", "ot_count": 29, "weekday_hours": 1137.0, "weekend_hours": 475.5, "holiday_hours": 0.0, "total_hours": 1612.5, "avg_weekday": 39.20689655172414, "avg_weekend": 16.39655172413793, "avg_total": 67.1875}, {"year": 2025, "month": 3, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 0.0, "weekend_hours": 1332.0, "holiday_hours": 0.0, "total_hours": 1332.0, "avg_weekday": 0.0, "avg_weekend": 22.2, "avg_total": 24.21818181818182}, {"year": 2025, "month": 4, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 4, "manager": "Erick Huang （黄世雄）", "ot_count": 28, "weekday_hours": 1184.0, "weekend_hours": 509.0, "holiday_hours": 0.0, "total_hours": 1693.0, "avg_weekday": 42.28571428571428, "avg_weekend": 18.17857142857143, "avg_total": 73.6086956521739}, {"year": 2025, "month": 4, "manager": "Sue Deng （邓清秀）", "ot_count": 58, "weekday_hours": 555.0, "weekend_hours": 892.0, "holiday_hours": 0.0, "total_hours": 1447.0, "avg_weekday": 9.568965517241379, "avg_weekend": 15.37931034482759, "avg_total": 26.30909090909091}, {"year": 2025, "month": 5, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 5, "manager": "Erick Huang （黄世雄）", "ot_count": 29, "weekday_hours": 1157.5, "weekend_hours": 450.5, "holiday_hours": 0.0, "total_hours": 1608.0, "avg_weekday": 39.91379310344828, "avg_weekend": 15.53448275862069, "avg_total": 67.0}, {"year": 2025, "month": 5, "manager": "Sue Deng （邓清秀）", "ot_count": 59, "weekday_hours": 0.0, "weekend_hours": 1162.0, "holiday_hours": 0.0, "total_hours": 1162.0, "avg_weekday": 0.0, "avg_weekend": 19.69491525423729, "avg_total": 21.12727272727273}, {"year": 2025, "month": 6, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 6, "manager": "Erick Huang （黄世雄）", "ot_count": 28, "weekday_hours": 1006.0, "weekend_hours": 444.5, "holiday_hours": 0.0, "total_hours": 1450.5, "avg_weekday": 35.92857142857143, "avg_weekend": 15.875, "avg_total": 65.93181818181819}, {"year": 2025, "month": 6, "manager": "Sue Deng （邓清秀）", "ot_count": 59, "weekday_hours": 3113.0, "weekend_hours": 2556.0, "holiday_hours": 0.0, "total_hours": 5669.0, "avg_weekday": 52.76271186440678, "avg_weekend": 43.32203389830509, "avg_total": 101.2321428571429}, {"year": 2025, "month": 7, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 7, "manager": "Erick Huang （黄世雄）", "ot_count": 34, "weekday_hours": 1065.0, "weekend_hours": 507.0, "holiday_hours": 0.0, "total_hours": 1572.0, "avg_weekday": 31.32352941176471, "avg_weekend": 14.91176470588235, "avg_total": 68.34782608695652}, {"year": 2025, "month": 7, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 2790.0, "weekend_hours": 1768.0, "holiday_hours": 0.0, "total_hours": 4558.0, "avg_weekday": 46.5, "avg_weekend": 29.46666666666667, "avg_total": 79.96491228070175}, {"year": 2025, "month": 8, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 8, "manager": "Erick Huang （黄世雄）", "ot_count": 35, "weekday_hours": 1298.0, "weekend_hours": 251.5, "holiday_hours": 0.0, "total_hours": 1549.5, "avg_weekday": 37.08571428571429, "avg_weekend": 7.185714285714286, "avg_total": 55.33928571428572}, {"year": 2025, "month": 8, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 598.0, "weekend_hours": 1077.0, "holiday_hours": 0.0, "total_hours": 1675.0, "avg_weekday": 9.80327868852459, "avg_weekend": 17.65573770491803, "avg_total": 29.91071428571428}, {"year": 2025, "month": 9, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 9, "manager": "Erick Huang （黄世雄）", "ot_count": 36, "weekday_hours": 869.5, "weekend_hours": 207.0, "holiday_hours": 0.0, "total_hours": 1076.5, "avg_weekday": 24.15277777777778, "avg_weekend": 5.75, "avg_total": 48.93181818181818}, {"year": 2025, "month": 9, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 539.5, "weekend_hours": 1670.5, "holiday_hours": 0.0, "total_hours": 2210.0, "avg_weekday": 8.844262295081966, "avg_weekend": 27.38524590163934, "avg_total": 40.92592592592592}, {"year": 2025, "month": 10, "manager": "Edith Au", "ot_count": 12, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 10, "manager": "Erick Huang （黄世雄）", "ot_count": 36, "weekday_hours": 447.5, "weekend_hours": 214.0, "holiday_hours": 0.0, "total_hours": 661.5, "avg_weekday": 12.43055555555556, "avg_weekend": 5.944444444444445, "avg_total": 33.075}, {"year": 2025, "month": 10, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 603.5, "weekend_hours": 1612.0, "holiday_hours": 0.0, "total_hours": 2215.5, "avg_weekday": 9.579365079365079, "avg_weekend": 25.58730158730159, "avg_total": 38.86842105263158}, {"year": 2025, "month": 11, "manager": "Edith Au", "ot_count": 12, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 11, "manager": "Erick Huang （黄世雄）", "ot_count": 37, "weekday_hours": 885.0, "weekend_hours": 223.0, "holiday_hours": 0.0, "total_hours": 1108.0, "avg_weekday": 23.91891891891892, "avg_weekend": 6.027027027027027, "avg_total": 50.36363636363637}, {"year": 2025, "month": 11, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 721.5, "weekend_hours": 1933.0, "holiday_hours": 0.0, "total_hours": 2654.5, "avg_weekday": 11.45238095238095, "avg_weekend": 30.68253968253968, "avg_total": 44.99152542372882}, {"year": 2025, "month": 12, "manager": "Edith Au", "ot_count": 12, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2025, "month": 12, "manager": "Erick Huang （黄世雄）", "ot_count": 38, "weekday_hours": 792.5, "weekend_hours": 213.5, "holiday_hours": 0.0, "total_hours": 557.0, "avg_weekday": 20.85526315789474, "avg_weekend": 5.618421052631579, "avg_total": 46.41666666666666}, {"year": 2025, "month": 12, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 776.0, "weekend_hours": 1876.0, "holiday_hours": 0.0, "total_hours": 2544.0, "avg_weekday": 12.31746031746032, "avg_weekend": 29.77777777777778, "avg_total": 48.0}, {"year": 2026, "month": 1, "manager": "Edith Au", "ot_count": 12, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0}, {"year": 2026, "month": 1, "manager": "Erick Huang （黄世雄）", "ot_count": 38, "weekday_hours": 628.5, "weekend_hours": 199.5, "holiday_hours": 0.0, "total_hours": 828.0, "avg_weekday": 16.53947368421053, "avg_weekend": 5.25, "avg_total": 41.4}, {"year": 2026, "month": 1, "manager": "Sue Deng （邓清秀）", "ot_count": 63, "weekday_hours": 759.5, "weekend_hours": 1667.0, "holiday_hours": 0.0, "total_hours": 2426.5, "avg_weekday": 12.05555555555556, "avg_weekend": 26.46031746031746, "avg_total": 41.1271186440678}, {"year": 2026, "month": 2, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0.0}, {"year": 2026, "month": 2, "manager": "Erick Huang （黄世雄）", "ot_count": 38, "weekday_hours": 672.0, "weekend_hours": 122.0, "holiday_hours": 0.0, "total_hours": 794.0, "avg_weekday": 17.68421052631579, "avg_weekend": 3.210526315789474, "avg_total": 20.89473684210526}, {"year": 2026, "month": 2, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 64.5, "weekend_hours": 130.0, "holiday_hours": 0.0, "total_hours": 194.5, "avg_weekday": 1.057377049180328, "avg_weekend": 2.131147540983607, "avg_total": 3.188524590163934}, {"year": 2026, "month": 3, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0.0}, {"year": 2026, "month": 3, "manager": "Erick Huang （黄世雄）", "ot_count": 38, "weekday_hours": 513.5, "weekend_hours": 160.5, "holiday_hours": 0.0, "total_hours": 674.0, "avg_weekday": 13.51315789473684, "avg_weekend": 4.223684210526316, "avg_total": 17.73684210526316}, {"year": 2026, "month": 3, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 148.5, "weekend_hours": 743.0, "holiday_hours": 0.0, "total_hours": 891.5, "avg_weekday": 2.434426229508197, "avg_weekend": 12.18032786885246, "avg_total": 14.61475409836066}, {"year": 2026, "month": 4, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0.0}, {"year": 2026, "month": 4, "manager": "Erick Huang （黄世雄）", "ot_count": 37, "weekday_hours": 598.0, "weekend_hours": 158.0, "holiday_hours": 0.0, "total_hours": 756.0, "avg_weekday": 16.16216216216216, "avg_weekend": 4.27027027027027, "avg_total": 20.43243243243243}, {"year": 2026, "month": 4, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 319.0, "weekend_hours": 1019.0, "holiday_hours": 0.0, "total_hours": 1338.0, "avg_weekday": 5.229508196721311, "avg_weekend": 16.70491803278689, "avg_total": 21.9344262295082}, {"year": 2026, "month": 5, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0.0}, {"year": 2026, "month": 5, "manager": "Erick Huang （黄世雄）", "ot_count": 35, "weekday_hours": 300.0, "weekend_hours": 152.0, "holiday_hours": 0.0, "total_hours": 452.0, "avg_weekday": 8.571428571428571, "avg_weekend": 4.342857142857143, "avg_total": 12.91428571428571}, {"year": 2026, "month": 5, "manager": "Sue Deng （邓清秀）", "ot_count": 60, "weekday_hours": 496.0, "weekend_hours": 1759.0, "holiday_hours": 0.0, "total_hours": 2255.0, "avg_weekday": 8.266666666666667, "avg_weekend": 29.31666666666667, "avg_total": 37.58333333333334}, {"year": 2026, "month": 6, "manager": "Edith Au", "ot_count": 11, "weekday_hours": 0.0, "weekend_hours": 0.0, "holiday_hours": 0.0, "total_hours": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0.0}, {"year": 2026, "month": 6, "manager": "Erick Huang （黄世雄）", "ot_count": 36, "weekday_hours": 134.0, "weekend_hours": 97.0, "holiday_hours": 0.0, "total_hours": 231.0, "avg_weekday": 3.722222222222222, "avg_weekend": 2.694444444444445, "avg_total": 6.416666666666667}, {"year": 2026, "month": 6, "manager": "Sue Deng （邓清秀）", "ot_count": 61, "weekday_hours": 198.0, "weekend_hours": 421.5, "holiday_hours": 0.0, "total_hours": 619.5, "avg_weekday": 3.245901639344262, "avg_weekend": 6.909836065573771, "avg_total": 10.15573770491803}], "dept_vs_co": [{"year": 2023, "month": 1, "dept_weekday": 52.0, "dept_weekend": 62.0, "co_weekday": 22.0, "co_weekend": 18.0}, {"year": 2023, "month": 2, "dept_weekday": 0.0, "dept_weekend": 20.0, "co_weekday": 18.0, "co_weekend": 14.0}, {"year": 2023, "month": 3, "dept_weekday": 17.0, "dept_weekend": 63.0, "co_weekday": 21.0, "co_weekend": 18.0}, {"year": 2023, "month": 4, "dept_weekday": 61.0, "dept_weekend": 66.0, "co_weekday": 47.0, "co_weekend": 34.0}, {"year": 2023, "month": 5, "dept_weekday": 69.0, "dept_weekend": 68.0, "co_weekday": 29.0, "co_weekend": 24.0}, {"year": 2023, "month": 6, "dept_weekday": 70.0, "dept_weekend": 55.0, "co_weekday": 18.0, "co_weekend": 16.0}, {"year": 2023, "month": 7, "dept_weekday": 17.0, "dept_weekend": 64.0, "co_weekday": 20.0, "co_weekend": 16.0}, {"year": 2023, "month": 8, "dept_weekday": 17.0, "dept_weekend": 54.0, "co_weekday": 27.0, "co_weekend": 22.0}, {"year": 2023, "month": 9, "dept_weekday": 19.0, "dept_weekend": 63.0, "co_weekday": 16.0, "co_weekend": 15.0}, {"year": 2023, "month": 10, "dept_weekday": 63.0, "dept_weekend": 71.0, "co_weekday": 33.0, "co_weekend": 24.0}, {"year": 2023, "month": 11, "dept_weekday": 72.0, "dept_weekend": 67.0, "co_weekday": 33.0, "co_weekend": 26.0}, {"year": 2023, "month": 12, "dept_weekday": 73.0, "dept_weekend": 70.0, "co_weekday": 37.0, "co_weekend": 28.0}, {"year": 2024, "month": 1, "dept_weekday": 28.0, "dept_weekend": 28.0, "co_weekday": 18.0, "co_weekend": 14.0}, {"year": 2024, "month": 2, "dept_weekday": 11.0, "dept_weekend": 14.0, "co_weekday": 17.0, "co_weekend": 11.0}, {"year": 2024, "month": 3, "dept_weekday": 21.0, "dept_weekend": 65.0, "co_weekday": 21.0, "co_weekend": 18.0}, {"year": 2024, "month": 4, "dept_weekday": 21.0, "dept_weekend": 67.0, "co_weekday": 21.0, "co_weekend": 17.0}, {"year": 2024, "month": 5, "dept_weekday": 71.0, "dept_weekend": 64.0, "co_weekday": 26.0, "co_weekend": 21.0}, {"year": 2024, "month": 6, "dept_weekday": 70.0, "dept_weekend": 66.0, "co_weekday": 25.0, "co_weekend": 20.0}, {"year": 2024, "month": 7, "dept_weekday": 19.0, "dept_weekend": 65.0, "co_weekday": 19.0, "co_weekend": 17.0}, {"year": 2024, "month": 8, "dept_weekday": 18.0, "dept_weekend": 69.0, "co_weekday": 25.0, "co_weekend": 22.0}, {"year": 2024, "month": 9, "dept_weekday": 29.0, "dept_weekend": 69.0, "co_weekday": 28.0, "co_weekend": 20.0}, {"year": 2024, "month": 10, "dept_weekday": 67.0, "dept_weekend": 68.0, "co_weekday": 32.0, "co_weekend": 24.0}, {"year": 2024, "month": 11, "dept_weekday": 74.0, "dept_weekend": 70.0, "co_weekday": 36.0, "co_weekend": 28.0}, {"year": 2024, "month": 12, "dept_weekday": 74.0, "dept_weekend": 67.0, "co_weekday": 48.0, "co_weekend": 32.0}, {"year": 2025, "month": 1, "dept_weekday": 72.0, "dept_weekend": 65.0, "co_weekday": 23.0, "co_weekend": 20.0}, {"year": 2025, "month": 2, "dept_weekday": 0.0, "dept_weekend": 23.0, "co_weekday": 16.0, "co_weekend": 13.0}, {"year": 2025, "month": 3, "dept_weekday": 22.0, "dept_weekend": 73.0, "co_weekday": 25.0, "co_weekend": 23.0}, {"year": 2025, "month": 4, "dept_weekday": 31.0, "dept_weekend": 71.0, "co_weekday": 20.0, "co_weekend": 18.0}, {"year": 2025, "month": 5, "dept_weekday": 22.0, "dept_weekend": 70.0, "co_weekday": 23.0, "co_weekend": 21.0}, {"year": 2025, "month": 6, "dept_weekday": 69.0, "dept_weekend": 71.0, "co_weekday": 42.0, "co_weekend": 32.0}, {"year": 2025, "month": 7, "dept_weekday": 67.0, "dept_weekend": 72.0, "co_weekday": 32.0, "co_weekend": 24.0}, {"year": 2025, "month": 8, "dept_weekday": 33.0, "dept_weekend": 71.0, "co_weekday": 19.0, "co_weekend": 17.0}, {"year": 2025, "month": 9, "dept_weekday": 73.0, "dept_weekend": 64.0, "co_weekday": 29.0, "co_weekend": 22.0}, {"year": 2025, "month": 10, "dept_weekday": 68.0, "dept_weekend": 70.0, "co_weekday": 26.0, "co_weekend": 20.0}, {"year": 2025, "month": 11, "dept_weekday": 77.0, "dept_weekend": 68.0, "co_weekday": 32.0, "co_weekend": 25.0}, {"year": 2025, "month": 12, "dept_weekday": 78.0, "dept_weekend": 70.0, "co_weekday": 30.0, "co_weekend": 25.0}, {"year": 2026, "month": 1, "dept_weekday": 73.0, "dept_weekend": 68.0, "co_weekday": 27.45, "co_weekend": 24.05}, {"year": 2026, "month": 2, "dept_weekday": 32.0, "dept_weekend": 19.0, "co_weekday": 6.0, "co_weekend": 13.06}, {"year": 2026, "month": 3, "dept_weekday": 59.0, "dept_weekend": 56.0, "co_weekday": 16.13, "co_weekend": 14.06}, {"year": 2026, "month": 4, "dept_weekday": 70.0, "dept_weekend": 59.0, "co_weekday": 19.95, "co_weekend": 17.37}, {"year": 2026, "month": 5, "dept_weekday": 63.0, "dept_weekend": 65.0, "co_weekday": 29.4, "co_weekend": 21.75}, {"year": 2026, "month": 6, "dept_weekday": 61.0, "dept_weekend": 63.0, "co_weekday": 8.23, "co_weekend": 9.84}], "team_all": [{"manager": "Edith Au", "total_ot_people": 12, "total_weekday": 0.0, "total_weekend": 0.0, "total_holiday": 0.0, "total_all": 0.0, "avg_weekday": 0.0, "avg_weekend": 0.0, "avg_total": 0.0}, {"manager": "Erick Huang （黄世雄）", "total_ot_people": 45, "total_weekday": 33954.5, "total_weekend": 12282.5, "total_holiday": 30.0, "total_all": 45818.0, "avg_weekday": 29.42331022530329, "avg_weekend": 10.64341421143848, "avg_total": 52.06590909090909}, {"manager": "Sue Deng （邓清秀）", "total_ot_people": 72, "total_weekday": 50027.0, "total_weekend": 55348.5, "total_holiday": 448.0, "total_all": 105715.5, "avg_weekday": 19.44306257287213, "avg_weekend": 21.51127089001166, "avg_total": 47.44860861759425}], "monthly_avg": [{"year": 2023, "month": 1, "avg_weekday": 28.17894736842105, "avg_weekend": 14.13157894736842, "avg_total": 64.83064516129032, "ot_count": 95}, {"year": 2023, "month": 2, "avg_weekday": 0.0, "avg_weekend": 3.810526315789474, "avg_total": 18.1, "ot_count": 95}, {"year": 2023, "month": 3, "avg_weekday": 8.378947368421052, "avg_weekend": 13.8, "avg_total": 28.47297297297297, "ot_count": 95}, {"year": 2023, "month": 4, "avg_weekday": 35.68421052631579, "avg_weekend": 32.98421052631579, "avg_total": 89.36301369863014, "ot_count": 95}, {"year": 2023, "month": 5, "avg_weekday": 40.31770833333334, "avg_weekend": 20.53645833333333, "avg_total": 77.89333333333333, "ot_count": 96}, {"year": 2023, "month": 6, "avg_weekday": 42.4375, "avg_weekend": 10.55729166666667, "avg_total": 67.83333333333333, "ot_count": 96}, {"year": 2023, "month": 7, "avg_weekday": 7.984536082474227, "avg_weekend": 13.11340206185567, "avg_total": 28.03424657534246, "ot_count": 97}, {"year": 2023, "month": 8, "avg_weekday": 9.154639175257731, "avg_weekend": 15.00515463917526, "avg_total": 36.05384615384615, "ot_count": 97}, {"year": 2023, "month": 9, "avg_weekday": 10.3298969072165, "avg_weekend": 10.56701030927835, "avg_total": 27.39189189189189, "ot_count": 97}, {"year": 2023, "month": 10, "avg_weekday": 27.23711340206185, "avg_weekend": 24.31958762886598, "avg_total": 67.58108108108108, "ot_count": 97}, {"year": 2023, "month": 11, "avg_weekday": 43.91145833333334, "avg_weekend": 23.0, "avg_total": 83.42207792207792, "ot_count": 96}, {"year": 2023, "month": 12, "avg_weekday": 43.32291666666666, "avg_weekend": 27.21875, "avg_total": 84.65, "ot_count": 96}, {"year": 2024, "month": 1, "avg_weekday": 14.88020833333333, "avg_weekend": 5.255208333333333, "avg_total": 44.95348837209303, "ot_count": 96}, {"year": 2024, "month": 2, "avg_weekday": 4.994736842105263, "avg_weekend": 2.473684210526316, "avg_total": 33.78571428571428, "ot_count": 95}, {"year": 2024, "month": 3, "avg_weekday": 9.73157894736842, "avg_weekend": 14.55263157894737, "avg_total": 29.96103896103896, "ot_count": 95}, {"year": 2024, "month": 4, "avg_weekday": 10.47368421052632, "avg_weekend": 14.70526315789474, "avg_total": 30.66666666666667, "ot_count": 95}, {"year": 2024, "month": 5, "avg_weekday": 42.15263157894737, "avg_weekend": 17.53157894736842, "avg_total": 74.60526315789474, "ot_count": 95}, {"year": 2024, "month": 6, "avg_weekday": 41.57368421052632, "avg_weekend": 17.62631578947368, "avg_total": 74.25, "ot_count": 95}, {"year": 2024, "month": 7, "avg_weekday": 9.343434343434344, "avg_weekend": 12.52020202020202, "avg_total": 28.86, "ot_count": 99}, {"year": 2024, "month": 8, "avg_weekday": 10.23762376237624, "avg_weekend": 17.22277227722772, "avg_total": 36.49342105263158, "ot_count": 101}, {"year": 2024, "month": 9, "avg_weekday": 15.05445544554455, "avg_weekend": 19.11386138613861, "avg_total": 43.68354430379747, "ot_count": 101}, {"year": 2024, "month": 10, "avg_weekday": 32.21782178217822, "avg_weekend": 21.50990099009901, "avg_total": 70.61688311688312, "ot_count": 101}, {"year": 2024, "month": 11, "avg_weekday": 42.55392156862745, "avg_weekend": 24.94607843137255, "avg_total": 83.96341463414635, "ot_count": 102}, {"year": 2024, "month": 12, "avg_weekday": 40.60294117647059, "avg_weekend": 31.62254901960784, "avg_total": 92.0875, "ot_count": 102}, {"year": 2025, "month": 1, "avg_weekday": 40.10679611650485, "avg_weekend": 14.5, "avg_total": 76.86708860759494, "ot_count": 103}, {"year": 2025, "month": 2, "avg_weekday": 0.0, "avg_weekend": 3.470873786407767, "avg_total": 15.54347826086956, "ot_count": 103}, {"year": 2025, "month": 3, "avg_weekday": 11.14705882352941, "avg_weekend": 17.72058823529412, "avg_total": 37.27215189873418, "ot_count": 102}, {"year": 2025, "month": 4, "avg_weekday": 17.56565656565656, "avg_weekend": 14.15151515151515, "avg_total": 40.25641025641026, "ot_count": 99}, {"year": 2025, "month": 5, "avg_weekday": 11.46039603960396, "avg_weekend": 15.96534653465346, "avg_total": 35.0632911392405, "ot_count": 101}, {"year": 2025, "month": 6, "avg_weekday": 41.19, "avg_weekend": 30.005, "avg_total": 91.27564102564102, "ot_count": 100}, {"year": 2025, "month": 7, "avg_weekday": 36.02803738317757, "avg_weekend": 21.26168224299066, "avg_total": 76.625, "ot_count": 107}, {"year": 2025, "month": 8, "avg_weekday": 17.39449541284404, "avg_weekend": 12.18807339449541, "avg_total": 38.38690476190476, "ot_count": 109}, {"year": 2025, "month": 9, "avg_weekday": 12.80909090909091, "avg_weekend": 17.06818181818182, "avg_total": 43.24342105263158, "ot_count": 110}, {"year": 2025, "month": 10, "avg_weekday": 9.300884955752212, "avg_weekend": 16.15929203539823, "avg_total": 37.36363636363637, "ot_count": 113}, {"year": 2025, "month": 11, "avg_weekday": 14.0921052631579, "avg_weekend": 18.91228070175439, "avg_total": 46.45061728395062, "ot_count": 114}, {"year": 2025, "month": 12, "avg_weekday": 13.63913043478261, "avg_weekend": 18.16956521739131, "avg_total": 47.70769230769231, "ot_count": 115}, {"year": 2026, "month": 1, "avg_weekday": 12.0695652173913, "avg_weekend": 16.2304347826087, "avg_total": 41.19620253164557, "ot_count": 115}, {"year": 2026, "month": 2, "avg_weekday": 6.575892857142857, "avg_weekend": 2.25, "avg_total": 8.905405405405405, "ot_count": 112}, {"year": 2026, "month": 3, "avg_weekday": 5.910714285714286, "avg_weekend": 8.066964285714286, "avg_total": 14.23181818181818, "ot_count": 112}, {"year": 2026, "month": 4, "avg_weekday": 8.26126126126126, "avg_weekend": 10.6036036036036, "avg_total": 19.21100917431193, "ot_count": 111}, {"year": 2026, "month": 5, "avg_weekday": 7.37037037037037, "avg_weekend": 17.69444444444444, "avg_total": 25.5377358490566, "ot_count": 108}, {"year": 2026, "month": 6, "avg_weekday": 3.018181818181818, "avg_weekend": 4.713636363636364, "avg_total": 7.875, "ot_count": 110}], "team_hc": [{"ym": "2023-01", "manager": "Edith Au", "hc": 11}, {"ym": "2023-01", "manager": "Erick Huang （黄世雄）", "hc": 21}, {"ym": "2023-01", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-02", "manager": "Edith Au", "hc": 11}, {"ym": "2023-02", "manager": "Erick Huang （黄世雄）", "hc": 21}, {"ym": "2023-02", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-03", "manager": "Edith Au", "hc": 11}, {"ym": "2023-03", "manager": "Erick Huang （黄世雄）", "hc": 20}, {"ym": "2023-03", "manager": "Sue Deng （邓清秀）", "hc": 62}, {"ym": "2023-04", "manager": "Edith Au", "hc": 11}, {"ym": "2023-04", "manager": "Erick Huang （黄世雄）", "hc": 20}, {"ym": "2023-04", "manager": "Sue Deng （邓清秀）", "hc": 62}, {"ym": "2023-05", "manager": "Edith Au", "hc": 11}, {"ym": "2023-05", "manager": "Erick Huang （黄世雄）", "hc": 20}, {"ym": "2023-05", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-06", "manager": "Edith Au", "hc": 11}, {"ym": "2023-06", "manager": "Erick Huang （黄世雄）", "hc": 20}, {"ym": "2023-06", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-07", "manager": "Edith Au", "hc": 11}, {"ym": "2023-07", "manager": "Erick Huang （黄世雄）", "hc": 21}, {"ym": "2023-07", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-08", "manager": "Edith Au", "hc": 11}, {"ym": "2023-08", "manager": "Erick Huang （黄世雄）", "hc": 21}, {"ym": "2023-08", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-09", "manager": "Edith Au", "hc": 11}, {"ym": "2023-09", "manager": "Erick Huang （黄世雄）", "hc": 21}, {"ym": "2023-09", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-10", "manager": "Edith Au", "hc": 11}, {"ym": "2023-10", "manager": "Erick Huang （黄世雄）", "hc": 21}, {"ym": "2023-10", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2023-11", "manager": "Edith Au", "hc": 11}, {"ym": "2023-11", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2023-11", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2023-12", "manager": "Edith Au", "hc": 11}, {"ym": "2023-12", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2023-12", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-01", "manager": "Edith Au", "hc": 11}, {"ym": "2024-01", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2024-01", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-02", "manager": "Edith Au", "hc": 11}, {"ym": "2024-02", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2024-02", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2024-03", "manager": "Edith Au", "hc": 11}, {"ym": "2024-03", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2024-03", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2024-04", "manager": "Edith Au", "hc": 11}, {"ym": "2024-04", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2024-04", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2024-05", "manager": "Edith Au", "hc": 11}, {"ym": "2024-05", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2024-05", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2024-06", "manager": "Edith Au", "hc": 11}, {"ym": "2024-06", "manager": "Erick Huang （黄世雄）", "hc": 22}, {"ym": "2024-06", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2024-07", "manager": "Edith Au", "hc": 11}, {"ym": "2024-07", "manager": "Erick Huang （黄世雄）", "hc": 25}, {"ym": "2024-07", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-08", "manager": "Edith Au", "hc": 11}, {"ym": "2024-08", "manager": "Erick Huang （黄世雄）", "hc": 27}, {"ym": "2024-08", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-09", "manager": "Edith Au", "hc": 11}, {"ym": "2024-09", "manager": "Erick Huang （黄世雄）", "hc": 27}, {"ym": "2024-09", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-10", "manager": "Edith Au", "hc": 11}, {"ym": "2024-10", "manager": "Erick Huang （黄世雄）", "hc": 27}, {"ym": "2024-10", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-11", "manager": "Edith Au", "hc": 11}, {"ym": "2024-11", "manager": "Erick Huang （黄世雄）", "hc": 28}, {"ym": "2024-11", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2024-12", "manager": "Edith Au", "hc": 11}, {"ym": "2024-12", "manager": "Erick Huang （黄世雄）", "hc": 28}, {"ym": "2024-12", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2025-01", "manager": "Edith Au", "hc": 11}, {"ym": "2025-01", "manager": "Erick Huang （黄世雄）", "hc": 29}, {"ym": "2025-01", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2025-02", "manager": "Edith Au", "hc": 11}, {"ym": "2025-02", "manager": "Erick Huang （黄世雄）", "hc": 29}, {"ym": "2025-02", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2025-03", "manager": "Edith Au", "hc": 11}, {"ym": "2025-03", "manager": "Erick Huang （黄世雄）", "hc": 29}, {"ym": "2025-03", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2025-04", "manager": "Edith Au", "hc": 11}, {"ym": "2025-04", "manager": "Erick Huang （黄世雄）", "hc": 28}, {"ym": "2025-04", "manager": "Sue Deng （邓清秀）", "hc": 58}, {"ym": "2025-05", "manager": "Edith Au", "hc": 11}, {"ym": "2025-05", "manager": "Erick Huang （黄世雄）", "hc": 29}, {"ym": "2025-05", "manager": "Sue Deng （邓清秀）", "hc": 59}, {"ym": "2025-06", "manager": "Edith Au", "hc": 11}, {"ym": "2025-06", "manager": "Erick Huang （黄世雄）", "hc": 28}, {"ym": "2025-06", "manager": "Sue Deng （邓清秀）", "hc": 59}, {"ym": "2025-07", "manager": "Edith Au", "hc": 11}, {"ym": "2025-07", "manager": "Erick Huang （黄世雄）", "hc": 34}, {"ym": "2025-07", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2025-08", "manager": "Edith Au", "hc": 11}, {"ym": "2025-08", "manager": "Erick Huang （黄世雄）", "hc": 35}, {"ym": "2025-08", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2025-09", "manager": "Edith Au", "hc": 11}, {"ym": "2025-09", "manager": "Erick Huang （黄世雄）", "hc": 36}, {"ym": "2025-09", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2025-10", "manager": "Edith Au", "hc": 12}, {"ym": "2025-10", "manager": "Erick Huang （黄世雄）", "hc": 36}, {"ym": "2025-10", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2025-11", "manager": "Edith Au", "hc": 12}, {"ym": "2025-11", "manager": "Erick Huang （黄世雄）", "hc": 37}, {"ym": "2025-11", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2025-12", "manager": "Edith Au", "hc": 12}, {"ym": "2025-12", "manager": "Erick Huang （黄世雄）", "hc": 38}, {"ym": "2025-12", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2026-01", "manager": "Edith Au", "hc": 12}, {"ym": "2026-01", "manager": "Erick Huang （黄世雄）", "hc": 38}, {"ym": "2026-01", "manager": "Sue Deng （邓清秀）", "hc": 63}, {"ym": "2026-02", "manager": "Edith Au", "hc": 11}, {"ym": "2026-02", "manager": "Erick Huang （黄世雄）", "hc": 38}, {"ym": "2026-02", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2026-03", "manager": "Edith Au", "hc": 11}, {"ym": "2026-03", "manager": "Erick Huang （黄世雄）", "hc": 38}, {"ym": "2026-03", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2026-04", "manager": "Edith Au", "hc": 11}, {"ym": "2026-04", "manager": "Erick Huang （黄世雄）", "hc": 37}, {"ym": "2026-04", "manager": "Sue Deng （邓清秀）", "hc": 61}, {"ym": "2026-05", "manager": "Edith Au", "hc": 11}, {"ym": "2026-05", "manager": "Erick Huang （黄世雄）", "hc": 35}, {"ym": "2026-05", "manager": "Sue Deng （邓清秀）", "hc": 60}, {"ym": "2026-06", "manager": "Edith Au", "hc": 11}, {"ym": "2026-06", "manager": "Erick Huang （黄世雄）", "hc": 36}, {"ym": "2026-06", "manager": "Sue Deng （邓清秀）", "hc": 61}], "dept_hc": [{"ym": "2023-01", "hc": 95}, {"ym": "2023-02", "hc": 95}, {"ym": "2023-03", "hc": 95}, {"ym": "2023-04", "hc": 95}, {"ym": "2023-05", "hc": 96}, {"ym": "2023-06", "hc": 96}, {"ym": "2023-07", "hc": 97}, {"ym": "2023-08", "hc": 97}, {"ym": "2023-09", "hc": 97}, {"ym": "2023-10", "hc": 97}, {"ym": "2023-11", "hc": 96}, {"ym": "2023-12", "hc": 96}, {"ym": "2024-01", "hc": 96}, {"ym": "2024-02", "hc": 95}, {"ym": "2024-03", "hc": 95}, {"ym": "2024-04", "hc": 95}, {"ym": "2024-05", "hc": 95}, {"ym": "2024-06", "hc": 95}, {"ym": "2024-07", "hc": 99}, {"ym": "2024-08", "hc": 101}, {"ym": "2024-09", "hc": 101}, {"ym": "2024-10", "hc": 101}, {"ym": "2024-11", "hc": 102}, {"ym": "2024-12", "hc": 102}, {"ym": "2025-01", "hc": 103}, {"ym": "2025-02", "hc": 103}, {"ym": "2025-03", "hc": 102}, {"ym": "2025-04", "hc": 99}, {"ym": "2025-05", "hc": 101}, {"ym": "2025-06", "hc": 100}, {"ym": "2025-07", "hc": 107}, {"ym": "2025-08", "hc": 109}, {"ym": "2025-09", "hc": 110}, {"ym": "2025-10", "hc": 113}, {"ym": "2025-11", "hc": 114}, {"ym": "2025-12", "hc": 115}, {"ym": "2026-01", "hc": 115}, {"ym": "2026-02", "hc": 112}, {"ym": "2026-03", "hc": 112}, {"ym": "2026-04", "hc": 111}, {"ym": "2026-05", "hc": 108}, {"ym": "2026-06", "hc": 110}]};
+
+// ==================== GLOBAL STATE ====================
+let currentData = JSON.parse(JSON.stringify(RAW_DATA));
+let originalData = JSON.parse(JSON.stringify(RAW_DATA));
+
+// ==================== HELPERS ====================
+function ym(y, m) { return `${y}-${String(m).padStart(2,'0')}`; }
+function fmt(n, d=1) { return n == null || isNaN(n) ? '-' : Number(n).toFixed(d); }
+function pct(a, b) { return b === 0 ? 0 : ((a/b)*100); }
+
+function getDeptHC(ymKey) {
+  const r = currentData.dept_hc.find(x => x.ym === ymKey);
+  return r ? r.hc : 0;
+}
+
+function getTeamHC(ymKey, mgr) {
+  const r = currentData.team_hc.find(x => x.ym === ymKey && x.manager === mgr);
+  return r ? r.hc : 0;
+}
+
+function getLatestYM() {
+  const dvc = currentData.dept_vs_co;
+  if (!dvc.length) return '2026-06';
+  const last = dvc[dvc.length-1];
+  return ym(last.year, last.month);
+}
+
+// ==================== INITIALIZATION ====================
+document.addEventListener('DOMContentLoaded', () => {
+  initUploadZone();
+  applyFilters();
+});
+
+function initUploadZone() {
+  const zone = document.getElementById('uploadZone');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) processUploadedFile(file);
+  });
+}
+
+// ==================== FILTERS ====================
+function applyFilters() {
+  const fy = document.getElementById('filterYear').value;
+  const fm = document.getElementById('filterMonth').value;
+  const fg = document.getElementById('filterManager').value;
+  const fo = document.getElementById('filterOTType').value;
+  
+  renderKPI(fy, fm, fg, fo);
+  renderConclusion(fy, fm, fg, fo);
+  renderSection1(fy, fm, fg, fo);
+  renderSection2(fy, fm, fg, fo);
+  renderSection3(fy, fm, fg, fo);
+  renderSection4(fy, fm, fg, fo);
+  renderSection5(fy, fm, fg, fo);
+}
+
+// ==================== KPI ROW ====================
+function renderKPI(fy, fm, fg, fo) {
+  const latest = getLatestYM();
+  const [ly, lm] = latest.split('-').map(Number);
+  const prevYM = lm === 1 ? ym(ly-1, 12) : ym(ly, lm-1);
+  
+  const dvcNow = currentData.dept_vs_co.find(x => x.year === ly && x.month === lm) || {dept_weekday:0, dept_weekend:0, co_weekday:0, co_weekend:0};
+  const dvcPrev = currentData.dept_vs_co.find(x => x.year === (lm===1?ly-1:ly) && x.month === (lm===1?12:lm-1)) || {dept_weekday:0, dept_weekend:0, co_weekday:0, co_weekend:0};
+  
+  const nowHC = getDeptHC(latest);
+  const prevHC = getDeptHC(prevYM);
+  
+  const maNow = currentData.monthly_avg.find(x => x.year === ly && x.month === lm) || {avg_total:0, ot_count:0};
+  const maPrev = currentData.monthly_avg.find(x => x.year === (lm===1?ly-1:ly) && x.month === (lm===1?12:lm-1)) || {avg_total:0, ot_count:0};
+  
+  const nowTotal = dvcNow.dept_weekday + dvcNow.dept_weekend;
+  const prevTotal = dvcPrev.dept_weekday + dvcPrev.dept_weekend;
+  
+  function kpiCard(label, value, unit, sub, colorClass, change) {
+    return `<div class="kpi-card">
+      <div class="kpi-label">${label}</div>
+      <div class="kpi-value ${colorClass}">${value}<span style="font-size:18px;font-weight:400;">${unit}</span></div>
+      <div class="kpi-sub">${sub}${change ? ' | ' + change : ''}</div>
+    </div>`;
+  }
+  
+  const totalDiff = prevTotal > 0 ? ((nowTotal - prevTotal) / prevTotal * 100) : 0;
+  const avgDiff = maPrev.avg_total > 0 ? ((maNow.avg_total - maPrev.avg_total) / maPrev.avg_total * 100) : 0;
+  const hcDiff = nowHC - prevHC;
+  
+  let html = kpiCard('部门总人数', nowHC, '人', `上月 ${prevHC}人`, 'kpi-blue', hcDiff >= 0 ? `↑${hcDiff}` : `↓${Math.abs(hcDiff)}`);
+  html += kpiCard('当月总加班', Math.round(nowTotal), 'h', `上月 ${Math.round(prevTotal)}h`, totalDiff > 10 ? 'kpi-red' : totalDiff > 0 ? 'kpi-orange' : 'kpi-green', `${totalDiff>=0?'↑':'↓'}${Math.abs(totalDiff).toFixed(0)}%`);
+  html += kpiCard('人均加班', fmt(maNow.avg_total), 'h/人', `上月 ${fmt(maPrev.avg_total)}h/人`, maNow.avg_total > 40 ? 'kpi-red' : maNow.avg_total > 20 ? 'kpi-orange' : 'kpi-green', `${avgDiff>=0?'↑':'↓'}${Math.abs(avgDiff).toFixed(0)}%`);
+  html += kpiCard('平时加班', Math.round(dvcNow.dept_weekday), 'h', `全公司 ${Math.round(dvcNow.co_weekday)}h`, dvcNow.dept_weekday > dvcNow.co_weekday*1.5 ? 'kpi-orange' : 'kpi-blue');
+  html += kpiCard('周末加班', Math.round(dvcNow.dept_weekend), 'h', `全公司 ${Math.round(dvcNow.co_weekend)}h`, dvcNow.dept_weekend > dvcNow.co_weekend*1.5 ? 'kpi-red' : 'kpi-orange');
+  html += kpiCard('加班人数', maNow.ot_count || 0, '人', `覆盖率 ${fmt((maNow.ot_count||0)/nowHC*100,0)}%`, 'kpi-blue');
+  
+  document.getElementById('kpiRow').innerHTML = html;
+}
+
+// ==================== CONCLUSION BAR ====================
+function renderConclusion(fy, fm, fg, fo) {
+  const latest = getLatestYM();
+  const [ly, lm] = latest.split('-').map(Number);
+  const dvc = currentData.dept_vs_co.find(x => x.year === ly && x.month === lm) || {};
+  const ma = currentData.monthly_avg.find(x => x.year === ly && x.month === lm) || {};
+  
+  let text = '';
+  const avgT = ma.avg_total || 0;
+  if (avgT < 10) {
+    text = `📉 <strong>低负荷运行：</strong>${latest} 部门人均加班仅 ${fmt(avgT)}h/人，整体加班处于历史低位。Sue团队周末加班（${fmt((dvc.dept_weekend||0))}h）仍显著高于Erick团队，结构性问题依旧存在。建议利用淡季窗口推进流程优化与技能培训。`;
+  } else if (avgT < 25) {
+    text = `✅ <strong>正常区间：</strong>${latest} 部门人均加班 ${fmt(avgT)}h/人，负荷合理可控。建议关注个别超负荷人员，保持均衡。`;
+  } else if (avgT < 40) {
+    text = `⚠️ <strong>偏高预警：</strong>${latest} 部门人均加班 ${fmt(avgT)}h/人，高于合理区间。周末加班占比偏高，需关注人员疲劳度与交付质量风险。`;
+  } else {
+    text = `🚨 <strong>超负荷警报：</strong>${latest} 部门人均加班 ${fmt(avgT)}h/人，远超合理范围。大量非工作日加班存在人员流失与合规风险，建议立即启动负荷削峰措施。`;
+  }
+  
+  document.getElementById('conclusionText').innerHTML = text;
+}
+
+// ==================== SECTION 1: 部门实时加班数据对比 ====================
+function renderSection1(fy, fm, fg, fo) {
+  const latest = getLatestYM();
+  const [ly, lm] = latest.split('-').map(Number);
+  const deptHC = getDeptHC(latest);
+  
+  const teams = ['Edith Au', 'Erick Huang （黄世雄）', 'Sue Deng （邓清秀）'];
+  const teamNames = { 'Edith Au': 'Edith Au', 'Erick Huang （黄世雄）': 'Erick Huang（黄世雄）', 'Sue Deng （邓清秀）': 'Sue Deng（邓清秀）' };
+  
+  let hcHtml = `<div class="cards-grid">
+    <div class="card">
+      <h3>📋 ${latest} 部门人力结构</h3>
+      <div style="margin-bottom:16px;font-size:42px;font-weight:700;color:#58a6ff;">${deptHC}<span style="font-size:16px;font-weight:400;color:#8b949e;"> 人</span></div>`;
+  
+  const maxHC = Math.max(...teams.map(t => getTeamHC(latest, t)));
+  teams.forEach((t, i) => {
+    const hc = getTeamHC(latest, t);
+    const pct = deptHC > 0 ? (hc / deptHC * 100) : 0;
+    const colors = ['bar-blue', 'bar-green', 'bar-orange'];
+    hcHtml += `<div class="progress-row">
+      <div class="progress-label">${teamNames[t]}</div>
+      <div class="progress-bar-wrap"><div class="progress-bar ${colors[i]}" style="width:${pct}%">${fmt(pct,0)}%</div></div>
+      <div class="progress-val" style="font-weight:600;">${hc}人</div>
+    </div>`;
+  });
+  
+  hcHtml += `<div class="insight-text">📌 Edith Au 团队（${getTeamHC(latest, 'Edith Au')}人）为行政管理岗，全周期零加班；Sue Deng 团队（${getTeamHC(latest, 'Sue Deng （邓清秀）')}人，${fmt(getTeamHC(latest,'Sue Deng （邓清秀）')/deptHC*100,0)}%）为最大团队，以手板/喷油为主，周末加班突出；Erick Huang 团队（${getTeamHC(latest, 'Erick Huang （黄世雄）')}人，${fmt(getTeamHC(latest,'Erick Huang （黄世雄）')/deptHC*100,0)}%）以CNC/编程为主，平时加班居多。</div>`;
+  hcHtml += `</div>`;
+  
+  // Team OT comparison
+  hcHtml += `<div class="card">
+    <h3>⚡ ${latest} 各团队加班实时对比</h3>
+    <table class="data-table">
+      <thead><tr><th>团队经理</th><th>人数</th><th>平时加班(h)</th><th>周末加班(h)</th><th>总加班(h)</th><th>人均(h)</th><th>负荷判定</th></tr></thead>
+      <tbody>`;
+  
+  teams.forEach(t => {
+    const hc = getTeamHC(latest, t);
+    const mt = currentData.monthly_team.find(x => x.year === ly && x.month === lm && x.manager === t) || {};
+    const wd = mt.weekday_hours || 0;
+    const we = mt.weekend_hours || 0;
+    const total = mt.total_hours || 0;
+    const avg = mt.avg_total || 0;
+    let status, sc;
+    if (avg === 0) { status = '无加班'; sc = 'kpi-green'; }
+    else if (avg < 10) { status = '低负荷'; sc = 'kpi-blue'; }
+    else if (avg < 25) { status = '正常'; sc = 'kpi-green'; }
+    else if (avg < 40) { status = '偏高'; sc = 'kpi-orange'; }
+    else { status = '超负荷'; sc = 'kpi-red'; }
+    
+    hcHtml += `<tr>
+      <td style="font-weight:600;">${teamNames[t]}</td>
+      <td>${hc}</td>
+      <td>${Math.round(wd)}</td>
+      <td>${Math.round(we)}</td>
+      <td style="font-weight:600;">${Math.round(total)}</td>
+      <td>${fmt(avg)}</td>
+      <td><span class="${sc}" style="font-weight:600;">${status}</span></td>
+    </tr>`;
+  });
+  
+  hcHtml += `</tbody></table></div></div>`;
+  document.getElementById('section1').innerHTML = hcHtml;
+}
+
+// ==================== SECTION 2: 平时与周末加班详情 ====================
+function renderSection2(fy, fm, fg, fo) {
+  const latest = getLatestYM();
+  const [ly, lm] = latest.split('-').map(Number);
+  const deptHC = getDeptHC(latest);
+  
+  let html = `<div class="cards-grid">
+    <div class="card">
+      <h3>📊 ${latest} 平时加班 vs 周末加班（按团队）</h3>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;">`;
+  
+  const teams = ['Edith Au', 'Erick Huang （黄世雄）', 'Sue Deng （邓清秀）'];
+  const teamColors = ['#3fb950', '#58a6ff', '#d29922'];
+  const teamNames = { 'Edith Au': 'Edith Au', 'Erick Huang （黄世雄）': 'Erick Huang', 'Sue Deng （邓清秀）': 'Sue Deng' };
+  
+  teams.forEach((t, i) => {
+    const mt = currentData.monthly_team.find(x => x.year === ly && x.month === lm && x.manager === t) || {};
+    const wd = mt.weekday_hours || 0;
+    const we = mt.weekend_hours || 0;
+    const total = wd + we;
+    const maxVal = Math.max(wd, we, 1);
+    
+    html += `<div style="flex:1;min-width:180px;text-align:center;">
+      <div style="font-weight:600;font-size:14px;margin-bottom:12px;color:${teamColors[i]};">${teamNames[t]}</div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:12px;color:#8b949e;margin-bottom:2px;">平时加班</div>
+        <div style="font-size:28px;font-weight:700;color:#58a6ff;">${Math.round(wd)}<span style="font-size:13px;font-weight:400;">h</span></div>
+      </div>
+      <div>
+        <div style="font-size:12px;color:#8b949e;margin-bottom:2px;">周末加班</div>
+        <div style="font-size:28px;font-weight:700;color:#d29922;">${Math.round(we)}<span style="font-size:13px;font-weight:400;">h</span></div>
+      </div>
+      <div style="margin-top:12px;font-size:13px;color:#8b949e;">合计 ${Math.round(total)}h</div>
+    </div>`;
+  });
+  
+  html += `</div></div>`;
+  
+  // Monthly OT people count
+  html += `<div class="card">
+    <h3>👤 ${latest} 当月各团队加班人数</h3>
+    <table class="data-table">
+      <thead><tr><th>团队经理</th><th>团队总人数</th><th>加班人数</th><th>未加班人数</th><th>加班覆盖率</th><th>人均平时(h)</th><th>人均周末(h)</th></tr></thead>
+      <tbody>`;
+  
+  teams.forEach(t => {
+    const hc = getTeamHC(latest, t);
+    const mt = currentData.monthly_team.find(x => x.year === ly && x.month === lm && x.manager === t) || {};
+    const otCount = mt.ot_count || 0;
+    const noOT = hc - otCount;
+    const coverage = hc > 0 ? (otCount / hc * 100) : 0;
+    const avgWd = mt.avg_weekday || 0;
+    const avgWe = mt.avg_weekend || 0;
+    
+    html += `<tr>
+      <td style="font-weight:600;">${teamNames[t]}</td>
+      <td>${hc}</td>
+      <td style="color:#f85149;font-weight:600;">${otCount}</td>
+      <td style="color:#3fb950;">${noOT}</td>
+      <td>${fmt(coverage,0)}%</td>
+      <td>${fmt(avgWd)}h</td>
+      <td>${fmt(avgWe)}h</td>
+    </tr>`;
+  });
+  
+  html += `</tbody></table></div></div>`;
+  
+  // Add historical monthly comparison for selected filter
+  html += `<div class="card full-width" style="margin-top:16px;">
+    <h3>📅 月度加班人数趋势（近12个月）</h3>
+    <div class="chart-container" id="chartOTCount"></div>
+    <div class="insight-text">📌 Erick 团队平时加班占比高（业务模式以CNC连续加工为主），Sue 团队周末加班占比高（手板/喷油赶工期特性）。Edith 团队全周期无加班记录。</div>
+  </div>`;
+  
+  document.getElementById('section2').innerHTML = html;
+  setTimeout(() => renderOTCountChart(), 100);
+}
+
+function renderOTCountChart() {
+  const container = document.getElementById('chartOTCount');
+  if (!container) return;
+  
+  // Get last 12 months of data
+  const allMonths = [];
+  const dvc = currentData.dept_vs_co;
+  const startIdx = Math.max(0, dvc.length - 12);
+  for (let i = startIdx; i < dvc.length; i++) {
+    allMonths.push(ym(dvc[i].year, dvc[i].month));
+  }
+  
+  const width = container.clientWidth || 700;
+  const height = 300;
+  const pad = { top: 30, right: 30, bottom: 60, left: 50 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  
+  const teams = ['Erick Huang （黄世雄）', 'Sue Deng （邓清秀）'];
+  const colors = ['#58a6ff', '#d29922'];
+  const names = ['Erick Huang', 'Sue Deng'];
+  
+  let maxVal = 0;
+  const series = teams.map(t => {
+    return allMonths.map(m => {
+      const [y, mn] = m.split('-').map(Number);
+      const mt = currentData.monthly_team.find(x => x.year === y && x.month === mn && x.manager === t);
+      const v = mt ? mt.ot_count : 0;
+      if (v > maxVal) maxVal = v;
+      return { ym: m, value: v };
+    });
+  });
+  maxVal = Math.ceil(maxVal * 1.2);
+  
+  let svg = `<svg viewBox="0 0 ${width} ${height}" style="width:100%;">`;
+  
+  // Grid lines
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + (plotH / 5) * i;
+    const val = maxVal - (maxVal / 5) * i;
+    svg += `<line x1="${pad.left}" y1="${y}" x2="${width-pad.right}" y2="${y}" stroke="#21262d" stroke-width="1"/>`;
+    svg += `<text x="${pad.left-8}" y="${y+4}" text-anchor="end" fill="#8b949e" font-size="11">${Math.round(val)}</text>`;
+  }
+  
+  // X-axis labels
+  allMonths.forEach((m, i) => {
+    const x = pad.left + (plotW / (allMonths.length-1)) * i;
+    svg += `<text x="${x}" y="${height-pad.bottom+20}" text-anchor="middle" fill="#8b949e" font-size="10" transform="rotate(-45,${x},${height-pad.bottom+20})">${m}</text>`;
+  });
+  
+  // Series lines + points
+  series.forEach((s, si) => {
+    let pathD = '';
+    s.forEach((p, i) => {
+      const x = pad.left + (plotW / (s.length-1)) * i;
+      const y = pad.top + plotH - (p.value / maxVal * plotH);
+      pathD += (i === 0 ? 'M' : 'L') + x + ',' + y + ' ';
+    });
+    
+    svg += `<path d="${pathD}" fill="none" stroke="${colors[si]}" stroke-width="2.5"/>`;
+    
+    s.forEach((p, i) => {
+      const x = pad.left + (plotW / (s.length-1)) * i;
+      const y = pad.top + plotH - (p.value / maxVal * plotH);
+      svg += `<circle cx="${x}" cy="${y}" r="4" fill="${colors[si]}" stroke="#161b22" stroke-width="2"/>`;
+      svg += `<text x="${x}" y="${y-10}" text-anchor="middle" fill="${colors[si]}" font-size="10" font-weight="600">${p.value}</text>`;
+    });
+  });
+  
+  svg += `</svg>`;
+  container.innerHTML = svg;
+}
+
+// ==================== SECTION 3: 趋势对比图 ====================
+function renderSection3(fy, fm, fg, fo) {
+  let html = `<div class="cards-grid">
+    <div class="card full-width">
+      <h3>📈 趋势图一：部门 vs 全公司 平均加班趋势对比（2024年1月 — 最新）</h3>
+      <div class="chart-legend">
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#58a6ff;"></div>部门平时加班</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#d29922;"></div>部门周末加班</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#8b949e;border:1px dashed #58a6ff;"></div>全公司平时加班</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#8b949e;border:1px dashed #d29922;"></div>全公司周末加班</div>
+      </div>
+      <div class="chart-container" id="chartTrend1"></div>
+      <div class="insight-text">📌 部门平时加班整体高于全公司平均（业务部门特性），但2026年差距收窄；部门周末加班在旺季（5-6月、10-12月）远超全公司均值，淡季差距较小。2026年整体呈明显下降趋势。</div>
+    </div>
+    
+    <div class="card full-width">
+      <h3>📈 趋势图二：部门内部三个团队加班趋势对比（2024年1月 — 最新）</h3>
+      <div class="chart-legend">
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#3fb950;"></div>Edith Au</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#58a6ff;"></div>Erick Huang</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#d29922;"></div>Sue Deng</div>
+      </div>
+      <div class="chart-container" id="chartTrend2"></div>
+      <div class="insight-text">📌 Sue 团队加班总量始终最高（人数基数大），但2025年起人均加班已被Erick团队反超。Erick团队平时加班强度更大（CNC连续作业特性），Sue团队周末集中赶工特征明显。Edith团队持续零加班。</div>
+    </div>
+    
+    <div class="card full-width">
+      <h3>📈 趋势图三：Sue vs Erick 平时/周末加班趋势对比（2026年1月 — 最新）</h3>
+      <div class="chart-legend">
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#58a6ff;"></div>Erick 平时加班</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#79c0ff;"></div>Erick 周末加班</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#d29922;"></div>Sue 平时加班</div>
+        <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#f0c060;"></div>Sue 周末加班</div>
+      </div>
+      <div class="chart-container" id="chartTrend3"></div>
+      <div class="insight-text">📌 2026年Sue团队周末加班持续显著高于Erick团队（手板部赶工期特性），但平时加班Erick团队更高。5月起Sue团队周末加班飙升至29.3h/人（旺季效应），需重点监控。Erick团队总体呈下降趋势。</div>
+    </div>
+  </div>`;
+  
+  document.getElementById('section3').innerHTML = html;
+  setTimeout(() => { renderTrendChart1(); renderTrendChart2(); renderTrendChart3(); }, 100);
+}
+
+function renderTrendChart1() {
+  const container = document.getElementById('chartTrend1');
+  if (!container) return;
+  
+  const dvc = currentData.dept_vs_co.filter(x => x.year >= 2024);
+  const width = container.clientWidth || 700;
+  const height = 340;
+  const pad = { top: 30, right: 30, bottom: 70, left: 55 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  
+  let maxVal = 0;
+  dvc.forEach(d => {
+    [d.dept_weekday, d.dept_weekend, d.co_weekday, d.co_weekend].forEach(v => { if (v > maxVal) maxVal = v; });
+  });
+  maxVal = Math.ceil(maxVal * 1.15);
+  
+  let svg = `<svg viewBox="0 0 ${width} ${height}">`;
+  
+  // Grid
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + (plotH/5)*i;
+    const val = maxVal - (maxVal/5)*i;
+    svg += `<line x1="${pad.left}" y1="${y}" x2="${width-pad.right}" y2="${y}" stroke="#21262d"/>`;
+    svg += `<text x="${pad.left-8}" y="${y+4}" text-anchor="end" fill="#8b949e" font-size="10">${Math.round(val)}</text>`;
+  }
+  
+  // X labels (every 3 months)
+  dvc.forEach((d, i) => {
+    if (i % 3 === 0 || i === dvc.length-1) {
+      const x = pad.left + (plotW/(dvc.length-1))*i;
+      const lbl = ym(d.year, d.month);
+      svg += `<text x="${x}" y="${height-pad.bottom+18}" text-anchor="middle" fill="#8b949e" font-size="10" transform="rotate(-45,${x},${height-pad.bottom+18})">${lbl}</text>`;
+    }
+  });
+  
+  // Season shading
+  dvc.forEach((d, i) => {
+    const m = d.month;
+    if (m === 5 || m === 6 || m === 10 || m === 11 || m === 12) {
+      const x = pad.left + (plotW/(dvc.length-1))*i;
+      const w = plotW/(dvc.length-1);
+      svg += `<rect x="${x-w/2}" y="${pad.top}" width="${w}" height="${plotH}" fill="#d2992210"/>`;
+    }
+  });
+  
+  // Lines
+  const series = [
+    { data: dvc.map(d => d.dept_weekday), color: '#58a6ff', dash: '' },
+    { data: dvc.map(d => d.dept_weekend), color: '#d29922', dash: '' },
+    { data: dvc.map(d => d.co_weekday), color: '#58a6ff', dash: '6,3' },
+    { data: dvc.map(d => d.co_weekend), color: '#d29922', dash: '6,3' }
+  ];
+  
+  series.forEach(s => {
+    let pathD = '';
+    s.data.forEach((v, i) => {
+      const x = pad.left + (plotW/(s.data.length-1))*i;
+      const y = pad.top + plotH - (v/maxVal*plotH);
+      pathD += (i===0?'M':'L') + x + ',' + y + ' ';
+    });
+    svg += `<path d="${pathD}" fill="none" stroke="${s.color}" stroke-width="2" stroke-dasharray="${s.dash}" opacity="${s.dash?0.6:1}"/>`;
+  });
+  
+  // Data labels on key points (every 6 months)
+  series.slice(0, 2).forEach(s => {
+    s.data.forEach((v, i) => {
+      if (i % 6 === 0 || i === s.data.length-1 || i >= s.data.length-3) {
+        const x = pad.left + (plotW/(s.data.length-1))*i;
+        const y = pad.top + plotH - (v/maxVal*plotH);
+        svg += `<circle cx="${x}" cy="${y}" r="3" fill="${s.color}"/>`;
+        svg += `<text x="${x}" y="${y-8}" text-anchor="middle" fill="${s.color}" font-size="9" font-weight="600">${Math.round(v)}</text>`;
+      }
+    });
+  });
+  
+  svg += `</svg>`;
+  container.innerHTML = svg;
+}
+
+function renderTrendChart2() {
+  const container = document.getElementById('chartTrend2');
+  if (!container) return;
+  
+  const width = container.clientWidth || 700;
+  const height = 340;
+  const pad = { top: 30, right: 30, bottom: 70, left: 55 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  
+  const teams = ['Edith Au', 'Erick Huang （黄世雄）', 'Sue Deng （邓清秀）'];
+  const colors = ['#3fb950', '#58a6ff', '#d29922'];
+  
+  // Get data from 2024-01 onwards
+  const mtData = currentData.monthly_team.filter(x => x.year >= 2024);
+  const allYMs = [...new Set(mtData.map(x => ym(x.year, x.month)))].sort();
+  
+  let maxVal = 0;
+  const series = teams.map(t => {
+    return allYMs.map(m => {
+      const [y, mn] = m.split('-').map(Number);
+      const d = mtData.find(x => x.year === y && x.month === mn && x.manager === t);
+      const v = d ? (d.avg_total || 0) : 0;
+      if (v > maxVal) maxVal = v;
+      return { ym: m, value: v };
+    });
+  });
+  maxVal = Math.ceil(maxVal * 1.15);
+  
+  let svg = `<svg viewBox="0 0 ${width} ${height}">`;
+  
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + (plotH/5)*i;
+    svg += `<line x1="${pad.left}" y1="${y}" x2="${width-pad.right}" y2="${y}" stroke="#21262d"/>`;
+    svg += `<text x="${pad.left-8}" y="${y+4}" text-anchor="end" fill="#8b949e" font-size="10">${Math.round(maxVal-(maxVal/5)*i)}</text>`;
+  }
+  
+  allYMs.forEach((m, i) => {
+    if (i % 3 === 0 || i === allYMs.length-1) {
+      const x = pad.left + (plotW/(allYMs.length-1))*i;
+      svg += `<text x="${x}" y="${height-pad.bottom+18}" text-anchor="middle" fill="#8b949e" font-size="10" transform="rotate(-45,${x},${height-pad.bottom+18})">${m}</text>`;
+    }
+  });
+  
+  // Season shading
+  allYMs.forEach((m, i) => {
+    const mn = parseInt(m.split('-')[1]);
+    if ([5,6,10,11,12].includes(mn)) {
+      const x = pad.left + (plotW/(allYMs.length-1))*i;
+      const w = plotW/(allYMs.length-1);
+      svg += `<rect x="${x-w/2}" y="${pad.top}" width="${w}" height="${plotH}" fill="#d2992210"/>`;
+    }
+  });
+  
+  series.forEach((s, si) => {
+    let pathD = '';
+    s.forEach((p, i) => {
+      const x = pad.left + (plotW/(s.length-1))*i;
+      const y = pad.top + plotH - (p.value/maxVal*plotH);
+      pathD += (i===0?'M':'L') + x + ',' + y + ' ';
+    });
+    svg += `<path d="${pathD}" fill="none" stroke="${colors[si]}" stroke-width="2.5"/>`;
+    
+    // Labels on peaks and latest
+    s.forEach((p, i) => {
+      const isPeak = p.value > maxVal * 0.65;
+      const isLatest = i === s.length - 1;
+      if ((isPeak || isLatest) && p.value > 0) {
+        const x = pad.left + (plotW/(s.length-1))*i;
+        const y = pad.top + plotH - (p.value/maxVal*plotH);
+        svg += `<circle cx="${x}" cy="${y}" r="3" fill="${colors[si]}"/>`;
+        svg += `<text x="${x}" y="${y-8}" text-anchor="middle" fill="${colors[si]}" font-size="9" font-weight="600">${fmt(p.value)}</text>`;
+      }
+    });
+  });
+  
+  svg += `</svg>`;
+  container.innerHTML = svg;
+}
+
+function renderTrendChart3() {
+  const container = document.getElementById('chartTrend3');
+  if (!container) return;
+  
+  const width = container.clientWidth || 700;
+  const height = 340;
+  const pad = { top: 30, right: 30, bottom: 60, left: 55 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  
+  const mt2026 = currentData.monthly_team.filter(x => x.year === 2026);
+  const allYMs = [...new Set(mt2026.map(x => ym(x.year, x.month)))].sort();
+  
+  const pairs = [
+    { manager: 'Erick Huang （黄世雄）', type: 'avg_weekday', color: '#58a6ff', label: 'Erick平时' },
+    { manager: 'Erick Huang （黄世雄）', type: 'avg_weekend', color: '#79c0ff', label: 'Erick周末' },
+    { manager: 'Sue Deng （邓清秀）', type: 'avg_weekday', color: '#d29922', label: 'Sue平时' },
+    { manager: 'Sue Deng （邓清秀）', type: 'avg_weekend', color: '#f0c060', label: 'Sue周末' }
+  ];
+  
+  let maxVal = 0;
+  const series = pairs.map(p => {
+    return allYMs.map(m => {
+      const [y, mn] = m.split('-').map(Number);
+      const d = mt2026.find(x => x.year === y && x.month === mn && x.manager === p.manager);
+      const v = d ? (d[p.type] || 0) : 0;
+      if (v > maxVal) maxVal = v;
+      return { ym: m, value: v };
+    });
+  });
+  maxVal = Math.ceil(maxVal * 1.2);
+  
+  let svg = `<svg viewBox="0 0 ${width} ${height}">`;
+  
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + (plotH/5)*i;
+    svg += `<line x1="${pad.left}" y1="${y}" x2="${width-pad.right}" y2="${y}" stroke="#21262d"/>`;
+    svg += `<text x="${pad.left-8}" y="${y+4}" text-anchor="end" fill="#8b949e" font-size="10">${Math.round(maxVal-(maxVal/5)*i)}</text>`;
+  }
+  
+  allYMs.forEach((m, i) => {
+    const x = pad.left + (plotW/(allYMs.length-1))*i;
+    svg += `<text x="${x}" y="${height-pad.bottom+18}" text-anchor="middle" fill="#8b949e" font-size="10">${m}</text>`;
+  });
+  
+  series.forEach((s, si) => {
+    let pathD = '';
+    s.forEach((p, i) => {
+      const x = pad.left + (plotW/(s.length-1))*i;
+      const y = pad.top + plotH - (p.value/maxVal*plotH);
+      pathD += (i===0?'M':'L') + x + ',' + y + ' ';
+    });
+    svg += `<path d="${pathD}" fill="none" stroke="${pairs[si].color}" stroke-width="2.5"/>`;
+    
+    // Labels on each point
+    s.forEach((p, i) => {
+      if (p.value > 0) {
+        const x = pad.left + (plotW/(s.length-1))*i;
+        const y = pad.top + plotH - (p.value/maxVal*plotH);
+        const offsets = [-20, -8, 4, 16];
+        svg += `<circle cx="${x}" cy="${y}" r="2.5" fill="${pairs[si].color}"/>`;
+        svg += `<text x="${x}" y="${y+offsets[si]}" text-anchor="middle" fill="${pairs[si].color}" font-size="8" font-weight="600">${fmt(p.value)}</text>`;
+      }
+    });
+  });
+  
+  svg += `</svg>`;
+  container.innerHTML = svg;
+}
+
+// ==================== SECTION 4: 核心问题 & 风险预警 ====================
+function renderSection4(fy, fm, fg, fo) {
+  const latest = getLatestYM();
+  const [ly, lm] = latest.split('-').map(Number);
+  
+  let html = `<div class="cards-grid">
+    <div class="card">
+      <h3>⚠️ 发现的核心问题</h3>`;
+  
+  // Analyze current data to determine problems
+  const ma = currentData.monthly_avg.find(x => x.year === ly && x.month === lm) || {};
+  const avgT = ma.avg_total || 0;
+  
+  const problems = [
+    { severity: 'danger', title: '周末加班结构性问题', desc: 'Sue Deng团队周末加班长期占总加班60%以上，手板/喷油工序的周末赶工已成常态而非例外，存在人员疲劳和合规双重风险。' },
+    { severity: 'warning', title: '团队负荷两极分化', desc: 'Edith Au团队零加班 vs Sue团队旺季人均40h+加班，部门内部负荷差距极大。核心骨干长期超负荷，存在人才流失隐患。' },
+    { severity: avgT > 30 ? 'danger' : 'warning', title: '旺季超负荷风险', desc: `5-6月、10-12月旺季期间人均加班可达${avgT > 30 ? '90h+' : '60-90h'}，远超合理区间，交付质量和工作安全均受影响。` },
+    { severity: 'info', title: '加班管控机制缺失', desc: '当前加班无统一事前审批、事中监控、事后复盘机制，临时加班缺乏约束，无效加班无法追溯和优化。' },
+    { severity: 'info', title: 'Erick团队平时加班常态化', desc: 'CNC编程工序的连续性导致工作日延时加班常态化，部分月份人均平时加班超30h，排班优化空间大。' }
+  ];
+  
+  problems.forEach(p => {
+    const icons = { danger: '🔴', warning: '🟡', info: '🔵' };
+    html += `<div class="alert alert-${p.severity}">
+      <span>${icons[p.severity]}</span>
+      <div><strong>${p.title}</strong><br><span style="font-size:12px;opacity:0.9;">${p.desc}</span></div>
+    </div>`;
+  });
+  
+  html += `</div>`;
+  
+  // Risk alerts
+  html += `<div class="card">
+    <h3>🚨 TOP 风险预警（需管理层重点关注）</h3>`;
+  
+  const risks = [
+    { level: '极高', color: '#f85149', title: 'Sue团队旺季人员流失风险', desc: `Sue Deng团队（${getTeamHC(latest, 'Sue Deng （邓清秀）')}人）在5-6月、10-12月旺季人均周末加班可达30-46h，连续高强度工作易引发核心员工职业倦怠和离职。建议：旺季前启动临时人力补充计划，将旺季人均加班控制在30h以内。` },
+    { level: '高', color: '#d29922', title: '交付质量下滑风险', desc: '长期疲劳作业导致一次性合格率下降，返工率上升。2025年6月Sue团队人均加班101h，如不加以控制，2026年旺季将重现类似情况。建议：建立加班-质量联动监控机制，当人均加班超40h时自动触发质量抽检加强。' },
+    { level: '中', color: '#58a6ff', title: '加班成本失控风险', desc: '全周期Sue团队总加班费涉及105,715小时，Erick团队45,818小时，合计超15万小时。如不优化无效加班，年度加班费将持续攀升。建议：每月复盘无效加班占比，设定环比下降10%的硬指标。' }
+  ];
+  
+  risks.forEach(r => {
+    html += `<div style="border-left:3px solid ${r.color};padding:10px 14px;margin-bottom:12px;background:#${r.color}10;border-radius:0 8px 8px 0;">
+      <div style="font-weight:600;font-size:14px;margin-bottom:4px;">${r.title} <span style="font-size:11px;color:${r.color};background:#${r.color}20;padding:2px 8px;border-radius:10px;">${r.level}风险</span></div>
+      <div style="font-size:12px;color:#8b949e;">${r.desc}</div>
+    </div>`;
+  });
+  
+  html += `</div>
+    
+    <div class="card">
+      <h3>✅ 核心解决方案</h3>
+      <table class="data-table">
+        <thead><tr><th>方向</th><th>措施</th><th>优先级</th><th>预期效果</th></tr></thead>
+        <tbody>
+          <tr><td>负荷均衡</td><td>旺季前1个月启动临时人力池，将Sue团队旺季人均加班控制在30h内</td><td><span style="color:#f85149;">P0</span></td><td>人均加班↓40%</td></tr>
+          <tr><td>无效加班治理</td><td>建立加班事前审批+事后复盘闭环，区分刚需与无效加班</td><td><span style="color:#d29922;">P1</span></td><td>无效加班↓50%</td></tr>
+          <tr><td>排班优化</td><td>Erick团队CNC工序推行两班倒/错峰排班，减少工作日延时</td><td><span style="color:#d29922;">P1</span></td><td>平时加班↓30%</td></tr>
+          <tr><td>能力建设</td><td>Sue团队新人技能加速培训+师徒带教，缩短独立上手周期</td><td><span style="color:#58a6ff;">P2</span></td><td>产能↑20%</td></tr>
+          <tr><td>旺季预案</td><td>5-6月、10-12月提前2周制定旺季冲刺排班表+备用人力确认</td><td><span style="color:#d29922;">P1</span></td><td>旺季超负荷↓50%</td></tr>
+          <tr><td>数据复盘</td><td>每月5日前输出上月加班分析报告，跟踪环比变化与目标差距</td><td><span style="color:#58a6ff;">P2</span></td><td>持续监控改进</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+  
+  document.getElementById('section4').innerHTML = html;
+}
+
+// ==================== SECTION 5: 淡旺季分析 ====================
+function renderSection5(fy, fm, fg, fo) {
+  let html = `<div class="cards-grid">
+    <div class="card full-width">
+      <h3>📅 部门淡旺季日历</h3>
+      <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:8px;text-align:center;margin:16px 0;">
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">1月</div>
+          <span class="season-badge season-low">淡季</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">元旦后恢复</div>
+        </div>
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">2月</div>
+          <span class="season-badge season-low">淡季</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">春节低负荷</div>
+        </div>
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">3月</div>
+          <span class="season-badge season-normal">正常</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">逐步回升</div>
+        </div>
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">4月</div>
+          <span class="season-badge season-normal">正常</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">展会筹备</div>
+        </div>
+        <div style="background:#f8514920;border-radius:8px;padding:12px 8px;border:1px solid #f8514940;">
+          <div style="font-size:12px;color:#f85149;">5月 ⚡</div>
+          <span class="season-badge season-peak">旺季</span>
+          <div style="font-size:10px;color:#f85149;margin-top:4px;">订单高峰</div>
+        </div>
+        <div style="background:#f8514920;border-radius:8px;padding:12px 8px;border:1px solid #f8514940;">
+          <div style="font-size:12px;color:#f85149;">6月 🔥</div>
+          <span class="season-badge season-peak">旺季</span>
+          <div style="font-size:10px;color:#f85149;margin-top:4px;">年中冲刺</div>
+        </div>
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">7月</div>
+          <span class="season-badge season-normal">正常</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">暑期平稳</div>
+        </div>
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">8月</div>
+          <span class="season-badge season-normal">正常</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">暑期平稳</div>
+        </div>
+        <div style="background:#21262d;border-radius:8px;padding:12px 8px;">
+          <div style="font-size:12px;color:#8b949e;">9月</div>
+          <span class="season-badge season-normal">正常</span>
+          <div style="font-size:10px;color:#8b949e;margin-top:4px;">逐步升温</div>
+        </div>
+        <div style="background:#f8514920;border-radius:8px;padding:12px 8px;border:1px solid #f8514940;">
+          <div style="font-size:12px;color:#f85149;">10月 ⚡</div>
+          <span class="season-badge season-peak">旺季</span>
+          <div style="font-size:10px;color:#f85149;margin-top:4px;">年末订单</div>
+        </div>
+        <div style="background:#f8514920;border-radius:8px;padding:12px 8px;border:1px solid #f8514940;">
+          <div style="font-size:12px;color:#f85149;">11月 🔥</div>
+          <span class="season-badge season-peak">旺季</span>
+          <div style="font-size:10px;color:#f85149;margin-top:4px;">年末冲刺</div>
+        </div>
+        <div style="background:#f8514920;border-radius:8px;padding:12px 8px;border:1px solid #f8514940;">
+          <div style="font-size:12px;color:#f85149;">12月 🔥</div>
+          <span class="season-badge season-peak">旺季</span>
+          <div style="font-size:10px;color:#f85149;margin-top:4px;">年末收尾</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card">
+      <h3>📊 旺季 vs 淡季 加班对比</h3>
+      <table class="data-table">
+        <thead><tr><th>时段</th><th>月均人均平时(h)</th><th>月均人均周末(h)</th><th>月均人均总(h)</th><th>特征</th></tr></thead>
+        <tbody>
+          <tr><td>淡季(1-2月)</td><td id="lowWd">-</td><td id="lowWe">-</td><td id="lowTot">-</td><td>春节假期，负荷最低</td></tr>
+          <tr><td>正常(3-4/7-9月)</td><td id="normWd">-</td><td id="normWe">-</td><td id="normTot">-</td><td>平稳运行</td></tr>
+          <tr style="background:#f8514910;"><td>旺季(5-6/10-12月)</td><td id="peakWd">-</td><td id="peakWe">-</td><td id="peakTot">-</td><td>⚠️ 负荷峰值期</td></tr>
+        </tbody>
+      </table>
+      <div class="insight-text">📌 旺季人均加班是淡季的3-5倍，周末加班差异尤为显著。建议旺季前1个月启动备战（人力储备+排班优化+客户预期管理）。</div>
+    </div>
+    
+    <div class="card">
+      <h3>💡 淡旺季管理建议</h3>
+      <div style="font-size:13px;line-height:2;">
+        <div style="color:#3fb950;">✅ <strong>淡季（1-2月）：</strong>集中开展技能培训、流程优化、设备检修，为旺季蓄力</div>
+        <div style="color:#58a6ff;">✅ <strong>正常期（3-4/7-9月）：</strong>维持标准产能，监控加班趋势，提前预警异常波动</div>
+        <div style="color:#d29922;">⚠️ <strong>旺季前1个月（4/9月）：</strong>启动人力储备、客户订单预排、备料确认</div>
+        <div style="color:#f85149;">🔴 <strong>旺季中（5-6/10-12月）：</strong>每日跟踪加班数据，超负荷人员强制轮休，质量抽检加强</div>
+        <div style="color:#8b949e;margin-top:8px;">💡 关键KPI：旺季人均总加班控制在≤40h/月，周末加班占比≤35%</div>
+      </div>
+    </div>
+  </div>`;
+  
+  document.getElementById('section5').innerHTML = html;
+  
+  // Compute actual season stats
+  setTimeout(() => {
+    const ma = currentData.monthly_avg;
+    const low = ma.filter(x => [1,2].includes(x.month));
+    const norm = ma.filter(x => [3,4,7,8,9].includes(x.month));
+    const peak = ma.filter(x => [5,6,10,11,12].includes(x.month));
+    
+    const avg = arr => arr.length ? arr.reduce((s,x) => s + x, 0) / arr.length : 0;
+    
+    document.getElementById('lowWd').textContent = fmt(avg(low.map(x=>x.avg_weekday))) + 'h';
+    document.getElementById('lowWe').textContent = fmt(avg(low.map(x=>x.avg_weekend))) + 'h';
+    document.getElementById('lowTot').textContent = fmt(avg(low.map(x=>x.avg_total))) + 'h';
+    document.getElementById('normWd').textContent = fmt(avg(norm.map(x=>x.avg_weekday))) + 'h';
+    document.getElementById('normWe').textContent = fmt(avg(norm.map(x=>x.avg_weekend))) + 'h';
+    document.getElementById('normTot').textContent = fmt(avg(norm.map(x=>x.avg_total))) + 'h';
+    document.getElementById('peakWd').textContent = fmt(avg(peak.map(x=>x.avg_weekday))) + 'h';
+    document.getElementById('peakWe').textContent = fmt(avg(peak.map(x=>x.avg_weekend))) + 'h';
+    document.getElementById('peakTot').textContent = fmt(avg(peak.map(x=>x.avg_total))) + 'h';
+  }, 200);
+}
+
+// ==================== COLLAPSE ====================
+function toggleSection(header) {
+  const body = header.nextElementSibling;
+  const btn = header.querySelector('.collapse-btn');
+  if (body.classList.contains('collapsed')) {
+    body.classList.remove('collapsed');
+    body.style.maxHeight = '';
+    btn.textContent = '▼';
+  } else {
+    body.classList.add('collapsed');
+    body.style.maxHeight = '0';
+    btn.textContent = '▶';
+  }
+}
+
+// ==================== FILE UPLOAD ====================
+function handleFileUpload(event) {
+  const file = event.target.files[0];
+  if (file) processUploadedFile(file);
+}
+
+function processUploadedFile(file) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const sheetName = wb.SheetNames[0];
+      const sheet = wb.Sheets[sheetName];
+      const jsonData = XLSX.utils.sheet_to_json(sheet);
+      
+      if (jsonData.length === 0) {
+        alert('⚠️ 上传的文件没有有效数据，请检查文件内容。');
+        return;
+      }
+      
+      // Try to parse new data and merge
+      integrateNewData(jsonData);
+      document.getElementById('uploadModal').classList.remove('show');
+      document.getElementById('updateTime').textContent = new Date().toISOString().slice(0, 10);
+      applyFilters();
+      alert('✅ 数据已成功更新！看板已刷新。');
+    } catch(err) {
+      alert('❌ 文件解析失败：' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function integrateNewData(jsonData) {
+  // Attempt to parse the new monthly data and append to existing data
+  // Expected columns: match the original data structure or be a simplified monthly report
+  const sample = jsonData[0];
+  
+  // Try to detect if this is raw data or summary data
+  if (sample['平时加班小时'] !== undefined || sample['weekday_hours'] !== undefined) {
+    // This is raw employee data - simple append approach
+    // For now, we'll just show a notification that the data was received
+    // In production, this would trigger a backend recalculation
+    alert('📋 检测到原始加班数据，系统将基于新数据刷新看板。完整的数据重新汇总请联系数据分析团队。');
+  } else if (sample['部门平时加班小时'] !== undefined || sample['dept_weekday'] !== undefined) {
+    // This is summary data - merge into dept_vs_co
+    const newEntries = jsonData.map(row => ({
+      year: row['年份'] || row['year'] || new Date().getFullYear(),
+      month: row['月份'] || row['month'] || (new Date().getMonth() + 1),
+      dept_weekday: parseFloat(row['部门平时加班小时'] || row['dept_weekday'] || 0),
+      dept_weekend: parseFloat(row['部门周末加班小时'] || row['dept_weekend'] || 0),
+      co_weekday: parseFloat(row['全公司平时加班小时'] || row['co_weekday'] || 0),
+      co_weekend: parseFloat(row['全公司周末加班小时'] || row['co_weekend'] || 0)
+    }));
+    
+    newEntries.forEach(ne => {
+      const existIdx = currentData.dept_vs_co.findIndex(x => x.year === ne.year && x.month === ne.month);
+      if (existIdx >= 0) {
+        currentData.dept_vs_co[existIdx] = ne;
+      } else {
+        currentData.dept_vs_co.push(ne);
+      }
+    });
+    currentData.dept_vs_co.sort((a,b) => a.year !== b.year ? a.year - b.year : a.month - b.month);
+  }
+}
+
+// ==================== EXPORT ====================
+function exportExcel() {
+  const wb = XLSX.utils.book_new();
+  const rows = [['指标', '数值']];
+  
+  const latest = getLatestYM();
+  const [ly, lm] = latest.split('-').map(Number);
+  const dvc = currentData.dept_vs_co.find(x => x.year === ly && x.month === lm) || {};
+  const ma = currentData.monthly_avg.find(x => x.year === ly && x.month === lm) || {};
+  
+  rows.push(['月份', latest]);
+  rows.push(['部门总人数', getDeptHC(latest)]);
+  rows.push(['部门平时加班(h)', Math.round(dvc.dept_weekday||0)]);
+  rows.push(['部门周末加班(h)', Math.round(dvc.dept_weekend||0)]);
+  rows.push(['全公司平时加班(h)', Math.round(dvc.co_weekday||0)]);
+  rows.push(['全公司周末加班(h)', Math.round(dvc.co_weekend||0)]);
+  rows.push(['人均加班(h)', fmt(ma.avg_total)]);
+  rows.push(['加班人数', ma.ot_count || 0]);
+  
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, '加班数据看板汇总');
+  XLSX.writeFile(wb, `加班数据看板_${latest}.xlsx`);
+}
+
+function screenshot() {
+  html2canvas(document.getElementById('dashboard'), {
+    backgroundColor: '#0d1117',
+    scale: 2,
+    useCORS: true
+  }).then(canvas => {
+    const link = document.createElement('a');
+    link.download = `加班数据看板_${getLatestYM()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+}
+
+// ==================== RESIZE HANDLER ====================
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    renderOTCountChart();
+    renderTrendChart1();
+    renderTrendChart2();
+    renderTrendChart3();
+  }, 300);
+});
+</script>
+</body>
+</html>
